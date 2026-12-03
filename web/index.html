@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>AI Video Studio｜视频生产工作台</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #13233b;
+      --ink-soft: #44536a;
+      --muted: #64748b;
+      --line: #dce3ed;
+      --surface: #ffffff;
+      --surface-soft: #f7f9fc;
+      --canvas: #f3f6fa;
+      --blue: #1768ac;
+      --blue-dark: #0e4e89;
+      --blue-soft: #eaf3fb;
+      --green: #18794e;
+      --green-soft: #eaf7f0;
+      --amber: #915b00;
+      --amber-soft: #fff5df;
+      --red: #b42318;
+      --red-soft: #fff0ef;
+      --shadow: 0 12px 32px rgba(19, 35, 59, .055);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-width: 320px; background: var(--canvas); }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--canvas);
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI",
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+        "Noto Sans CJK SC", sans-serif;
+    }
+    button, input, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid #79b8ed; outline-offset: 2px; }
+    .skip-link {
+      position: absolute; left: 12px; top: -60px; z-index: 20;
+      padding: 10px 14px; background: #fff; border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+    .sidebar {
+      display: flex; flex-direction: column; gap: 28px;
+      min-height: 100vh; padding: 24px 16px;
+      background: #10233d; color: #e6eef8;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 2px 8px; }
+    .brand-mark {
+      width: 38px; height: 38px; display: grid; place-items: center;
+      border-radius: 12px; color: #fff; background: #1e6eaa;
+    }
+    .brand-mark svg { width: 23px; height: 23px; }
+    .brand-name { font-weight: 720; font-size: 15px; letter-spacing: .01em; }
+    .brand-sub { color: #9fb3ca; font-size: 12px; margin-top: 1px; }
+    .nav-label { padding: 0 10px; color: #8299b4; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+    .nav-list { display: grid; gap: 5px; margin-top: -20px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 12px; min-height: 44px;
+      padding: 9px 11px; border-radius: 10px; color: #c4d2e1;
+      text-decoration: none; font-size: 14px;
+    }
+    .nav-item svg { width: 18px; height: 18px; flex: 0 0 auto; }
+    .nav-item.active { color: #fff; background: #1c3c60; box-shadow: inset 3px 0 #62b1eb; }
+    .nav-item:hover { background: #1a3554; color: #fff; }
+    .side-spacer { flex: 1; }
+    .side-security {
+      padding: 14px; border: 1px solid #29415e; border-radius: 12px;
+      background: #142b48;
+    }
+    .side-security-title { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 650; }
+    .side-security-title svg { width: 17px; height: 17px; color: #73c59d; }
+    .side-security p { margin: 7px 0 0; color: #a9bbcf; font-size: 12px; line-height: 1.55; }
+    .profile { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
+    .avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #dceafa; color: #174e7f; font-weight: 700; }
+    .profile-name { font-size: 13px; font-weight: 650; }
+    .profile-role { color: #96aac0; font-size: 11px; }
+
+    .main { min-width: 0; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      min-height: 76px; padding: 14px clamp(18px, 3vw, 42px);
+      border-bottom: 1px solid var(--line); background: rgba(255,255,255,.92);
+    }
+    .breadcrumb { color: var(--muted); font-size: 13px; }
+    .breadcrumb strong { color: var(--ink); font-weight: 650; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .environment {
+      display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px;
+      border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+      font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .environment .dot { width: 7px; height: 7px; border-radius: 50%; background: #d29119; }
+    .icon-button {
+      display: grid; place-items: center; width: 42px; height: 42px;
+      border: 1px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink-soft);
+    }
+    .icon-button svg { width: 18px; height: 18px; }
+    .content { width: min(1320px, 100%); margin: 0 auto; padding: 30px clamp(18px, 3vw, 42px) 48px; }
+    .page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin-bottom: 24px; }
+    h1 { margin: 0; color: var(--ink); font-size: clamp(24px, 2.4vw, 31px); line-height: 1.2; letter-spacing: -.025em; }
+    .page-subtitle { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    .server-status { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+    .server-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa8b8; }
+    .server-status.online .dot { background: #20a36a; box-shadow: 0 0 0 3px #def3e8; }
+
+    .notice {
+      display: flex; align-items: flex-start; gap: 11px; margin: 0 0 20px;
+      padding: 13px 15px; border: 1px solid #f0dfb8; border-radius: 12px;
+      background: #fffbf1; color: #6e4a0b; font-size: 13px;
+    }
+    .notice svg { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; }
+    .notice strong { color: #553900; }
+    .notice p { margin: 0; }
+
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, .85fr); gap: 20px; align-items: start; }
+    .left-column, .right-column { display: grid; gap: 18px; min-width: 0; }
+    .card {
+      min-width: 0; padding: 21px; border: 1px solid var(--line);
+      border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+    }
+    .card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+    .card-title { margin: 0; font-size: 16px; font-weight: 720; letter-spacing: -.01em; }
+    .card-description { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .step {
+      display: inline-grid; place-items: center; width: 26px; height: 26px;
+      border-radius: 50%; background: var(--blue-soft); color: var(--blue);
+      font-size: 12px; font-weight: 750; flex: 0 0 auto;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+    .field { min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    .prompt-access { margin-bottom: 12px; padding: 12px; border: 1px solid #dce7f1; border-radius: 10px; background: #f8fbfe; }
+    .prompt-access-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(180px,.8fr); gap: 12px; align-items: end; }
+    .prompt-access .hint { margin-bottom: 0; }
+    .prompt-helper { display: grid; gap: 12px; margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+    .prompt-helper-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .prompt-helper-heading strong { display: block; color: var(--ink); font-size: 13px; }
+    .prompt-helper-heading p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+    .helper-tag { padding: 4px 8px; border-radius: 999px; background: #edf2f7; color: #53657b; font-size: 10px; white-space: nowrap; }
+    .reference-row { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,.85fr); gap: 12px; align-items: stretch; }
+    .dropzone { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 100px; padding: 12px; border: 1px dashed #9eb4c9; border-radius: 10px; background: #fff; color: #52657a; cursor: pointer; text-align: center; }
+    .dropzone:hover, .dropzone.drag-over { border-color: var(--blue); background: #f0f7fd; }
+    .dropzone svg { width: 21px; height: 21px; color: var(--blue); }
+    .dropzone strong { color: #33445a; font-size: 12px; }
+    .dropzone span { color: var(--muted); font-size: 10px; }
+    .reference-preview { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .reference-preview[hidden] { display: none; }
+    .reference-preview video { width: 112px; max-height: 78px; border-radius: 8px; background: #10233d; object-fit: contain; }
+    .reference-meta { min-width: 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+    .reference-meta strong { display: block; margin-bottom: 2px; color: var(--ink-soft); font-size: 11px; }
+    .prompt-helper .field { min-width: 0; }
+    .prompt-helper textarea { min-height: 74px; }
+    .helper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .helper-actions .button { min-height: 40px; padding: 8px 12px; font-size: 12px; }
+    .helper-compliance { margin: 0; color: #6d5b39; font-size: 10px; line-height: 1.5; }
+    .prompt-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .prompt-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .prompt-editor-actions .inline-button { min-height: 36px; padding: 6px 9px; font-size: 11px; }
+    .prompt-editor-actions .ai-action { border-color: #b7d5ec; background: var(--blue-soft); color: #14598c; }
+    .prompt-editor-actions .ai-action:hover { background: #dceefa; }
+    .prompt-helper-message { min-height: 18px; margin: 0; color: var(--muted); font-size: 11px; }
+    label { display: block; margin: 0 0 6px; color: #34445a; font-size: 13px; font-weight: 650; }
+    .hint { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    input, select, textarea {
+      width: 100%; min-height: 44px; padding: 10px 12px;
+      border: 1px solid #cbd5e1; border-radius: 9px; color: var(--ink);
+      background: #fff; transition: border-color .16s ease, box-shadow .16s ease;
+    }
+    textarea { min-height: 154px; resize: vertical; line-height: 1.65; }
+    input:hover, select:hover, textarea:hover { border-color: #9fb1c6; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(23,104,172,.13); }
+    input::placeholder, textarea::placeholder { color: #9aa8b8; }
+    .input-row { display: flex; align-items: center; gap: 8px; }
+    .input-row input { flex: 1; }
+    .inline-button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); color: #33445a; font-size: 12px; font-weight: 650; white-space: nowrap; }
+    .inline-button:hover { background: #edf2f7; }
+    .field-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    .field-actions[hidden] { display: none; }
+    .button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 46px; padding: 10px 16px; border: 1px solid transparent;
+      border-radius: 10px; font-size: 14px; font-weight: 700; text-decoration: none;
+      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    }
+    .button:active { transform: translateY(1px); }
+    .button svg { width: 17px; height: 17px; }
+    .button-primary { background: var(--blue); color: #fff; }
+    .button-primary:hover { background: var(--blue-dark); }
+    .button-secondary { border-color: var(--line); background: #fff; color: #34445a; }
+    .button-secondary:hover { background: var(--surface-soft); border-color: #becbd9; }
+    .button:disabled, .inline-button:disabled { opacity: .48; cursor: not-allowed; transform: none; }
+
+    .quote-box { display: grid; gap: 13px; }
+    .quote-empty {
+      display: grid; justify-items: center; gap: 9px; padding: 27px 14px;
+      border: 1px dashed #cbd5e1; border-radius: 12px; background: #fafbfd; text-align: center;
+    }
+    .quote-empty svg { width: 31px; height: 31px; color: #7890aa; }
+    .quote-empty strong { font-size: 13px; }
+    .quote-empty span { color: var(--muted); font-size: 12px; }
+    .quote-summary { padding: 15px; border: 1px solid #d5e5f3; border-radius: 12px; background: #f6fbff; }
+    .quote-price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .quote-price-label { color: var(--muted); font-size: 12px; }
+    .quote-price { color: #0c4778; font-size: 27px; font-weight: 780; letter-spacing: -.03em; }
+    .quote-details { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; padding-top: 11px; border-top: 1px solid #dceaf5; }
+    .quote-detail span { display: block; color: var(--muted); font-size: 11px; }
+    .quote-detail strong { display: block; margin-top: 2px; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+    .quote-policy { margin: 11px 0 0; color: #5a6c80; font-size: 11px; line-height: 1.5; }
+    .confirm-note { padding: 11px 12px; border-radius: 9px; background: var(--amber-soft); color: #704b08; font-size: 12px; }
+
+    .budget-list { display: grid; gap: 14px; }
+    .budget-row { display: grid; grid-template-columns: minmax(0,1fr) 135px; align-items: center; gap: 12px; }
+    .budget-label { color: #33445a; font-size: 13px; font-weight: 650; }
+    .budget-label span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
+    .money-input { position: relative; }
+    .money-input .currency { position: absolute; left: 11px; top: 11px; color: #718198; font-size: 13px; }
+    .money-input input { min-height: 42px; padding-left: 26px; text-align: right; }
+    .unlimited { color: var(--muted); font-size: 11px; }
+    .budget-note { margin: 15px 0 0; padding: 10px 11px; border-radius: 9px; background: #f4f7fb; color: #5b6b7d; font-size: 11px; }
+
+    .account-balance { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+    .balance-caption { color: var(--muted); font-size: 12px; }
+    .balance-value { margin-top: 4px; color: var(--ink); font-size: 24px; font-weight: 760; }
+    .balance-side { text-align: right; color: var(--muted); font-size: 11px; }
+    .balance-side strong { display: block; color: var(--ink-soft); font-size: 13px; }
+    .status-line { min-height: 22px; margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+    .status-line.error { color: var(--red); }
+    .status-line.success { color: var(--green); }
+    .status-line.info { color: var(--blue); }
+
+    .task-list { display: grid; gap: 10px; }
+    .task-empty { padding: 15px 12px; border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 12px; text-align: center; }
+    .task-item { padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+    .task-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .task-name { min-width: 0; overflow: hidden; color: var(--ink-soft); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+    .task-status { padding: 3px 8px; border-radius: 999px; background: #eef2f6; color: #46576c; font-size: 10px; white-space: nowrap; }
+    .task-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 10px; }
+
+    .security-card { display: flex; align-items: flex-start; gap: 11px; padding: 14px; border: 1px solid #cce4d6; border-radius: 12px; background: var(--green-soft); }
+    .security-card svg { width: 20px; height: 20px; color: var(--green); flex: 0 0 auto; }
+    .security-card strong { display: block; color: #17633f; font-size: 13px; }
+    .security-card p { margin: 4px 0 0; color: #3f6955; font-size: 11px; line-height: 1.5; }
+    .footer-note { margin-top: 20px; color: #7a8796; font-size: 11px; text-align: center; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    @media (max-width: 1060px) {
+      .shell { grid-template-columns: 210px minmax(0,1fr); }
+      .workspace { grid-template-columns: minmax(0,1fr); }
+      .right-column { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+      .right-column .task-card { grid-column: 1 / -1; }
+    }
+    @media (max-width: 720px) {
+      .shell { display: block; }
+      .sidebar { min-height: auto; padding: 12px 14px; gap: 11px; }
+      .brand { padding: 0 2px; }
+      .nav-label, .side-security, .profile, .side-spacer { display: none; }
+      .nav-list { display: flex; gap: 5px; margin: 0; overflow-x: auto; padding-bottom: 2px; }
+      .nav-item { min-height: 42px; padding: 8px 10px; white-space: nowrap; font-size: 12px; }
+      .nav-item svg { width: 16px; height: 16px; }
+      .topbar { min-height: 58px; padding: 9px 16px; }
+      .environment { font-size: 11px; }
+      .content { padding: 23px 15px 35px; }
+      .page-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
+      .right-column { grid-template-columns: minmax(0,1fr); }
+      .right-column .task-card { grid-column: auto; }
+      .card { padding: 17px; }
+      .form-grid { grid-template-columns: minmax(0,1fr); }
+      .field.full { grid-column: auto; }
+      textarea { min-height: 130px; }
+      .reference-row { grid-template-columns: minmax(0,1fr); }
+      .prompt-access-row { grid-template-columns: minmax(0,1fr); }
+      .prompt-editor-heading { align-items: flex-start; flex-direction: column; }
+      .budget-row { grid-template-columns: minmax(0,1fr) 120px; }
+    }
+    @media (max-width: 390px) {
+      .top-actions { gap: 6px; }
+      .icon-button { width: 40px; height: 40px; }
+      .field-actions .button { width: 100%; }
+      .budget-row { grid-template-columns: minmax(0,1fr) 108px; gap: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <div class="shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9Z" stroke="currentColor" stroke-width="1.7"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor"/></svg>
+        </div>
+        <div><div class="brand-name">AI Video Studio</div><div class="brand-sub">智能视频生产平台</div></div>
+      </div>
+      <div class="nav-label">工作空间</div>
+      <nav class="nav-list" aria-label="工作空间">
+        <a class="nav-item active" href="#creator" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 8h8M8 12h5M8 16h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>创作台
+        </a>
+        <a class="nav-item" href="#tasks">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 4.5h10A1.5 1.5 0 0 1 18.5 6v14H5.5V6A1.5 1.5 0 0 1 7 4.5Z" stroke="currentColor" stroke-width="1.6"/><path d="M9 9h6M9 12.5h6M9 16h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>任务记录
+        </a>
+        <a class="nav-item" href="#budget">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5h16v11H4zM4 8l2-3h14" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 13h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>预算设置
+        </a>
+      </nav>
+      <div class="side-spacer"></div>
+      <div class="side-security">
+        <div class="side-security-title">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.3-2.8 7.4-7 9-4.2-1.6-7-4.7-7-9V6l7-2.5Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          密钥仅由服务端管理
+        </div>
+        <p>浏览器不会读取或保存 Ark Key。生产环境应使用云端 Secret Manager。</p>
+      </div>
+      <div class="profile">
+        <div class="avatar" aria-hidden="true">本</div>
+        <div><div class="profile-name">本地工作区</div><div class="profile-role">未启用登录</div></div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="breadcrumb">工作空间 <span aria-hidden="true">/</span> <strong>创作台</strong></div>
+        <div class="top-actions">
+          <span id="environment-badge" class="environment"><span class="dot"></span><span id="environment-text">连接检查中</span></span>
+          <button id="refresh-button" class="icon-button" type="button" aria-label="刷新状态与任务">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="content">
+        <div class="page-heading">
+          <div>
+            <h1>视频创作工作台</h1>
+            <p class="page-subtitle">从创意、费用报价到任务交付，在一个工作流中完成。</p>
+          </div>
+          <div id="server-status" class="server-status"><span class="dot"></span><span>正在连接本地服务</span></div>
+        </div>
+
+        <div class="notice" role="note">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 21 20H3l9-16.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9v4.5M12 17h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <p><strong>本地 Stage 1 原型，暂不可公开接单。</strong>当前没有登录、租户身份认证或支付接入。所有真实生成仍需逐次展示费用并由用户确认；Ark Key 不会出现在此页面。</p>
+        </div>
+
+        <div class="workspace">
+          <div class="left-column">
+            <section id="creator" class="card" aria-labelledby="create-title">
+              <div class="card-header">
+                <div><h2 id="create-title" class="card-title">创建视频任务</h2><p class="card-description">填写创意与生成参数，先估价，再创建待确认报价。</p></div>
+                <span class="step" aria-label="步骤 1">1</span>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="tenant-id">本地租户 ID</label>
+                  <input id="tenant-id" value="local-tenant" autocomplete="off">
+                  <p class="hint">开发演示字段；正式站点必须由登录会话绑定，不能让浏览器任填。</p>
+                </div>
+                <div class="field">
+                  <label for="project-id">项目 ID</label>
+                  <div class="input-row">
+                    <input id="project-id" value="demo" autocomplete="off">
+                    <button id="create-project-button" class="inline-button" type="button">创建项目</button>
+                  </div>
+                </div>
+                <div class="field full">
+                  <div class="prompt-access">
+                    <div class="prompt-access-row">
+                      <div>
+                        <label for="prompt-api-token">Prompt API 租户访问令牌</label>
+                        <p class="hint">不是 Ark Key；只保存在当前页面内存，不写入 localStorage。正式产品应改用登录会话。</p>
+                      </div>
+                      <input id="prompt-api-token" type="password" autocomplete="off" placeholder="粘贴管理员签发的租户 Prompt Token">
+                    </div>
+                  </div>
+                  <div class="prompt-helper" aria-label="Prompt 辅助工具">
+                    <div class="prompt-helper-heading">
+                      <div><strong>照着参考视频改写</strong><p>上传短视频或选择当前租户已存作品，输入你想改变的内容。</p></div>
+                      <span class="helper-tag">仅 Prompt 辅助</span>
+                    </div>
+                    <div class="reference-row">
+                      <div id="reference-dropzone" class="dropzone" role="button" tabindex="0" aria-label="选择或拖入参考视频">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <strong>拖入短视频，或点击选择</strong><span>MP4 / MOV / WebM，最长 60 秒</span>
+                      </div>
+                      <input id="reference-file" type="file" accept="video/mp4,video/quicktime,video/webm,.m4v" hidden>
+                      <div class="field">
+                        <label for="reference-asset">或选择已存视频作品</label>
+                        <select id="reference-asset">
+                          <option value="">先输入访问令牌并加载作品</option>
+                        </select>
+                        <div id="reference-preview" class="reference-preview" hidden>
+                          <video id="reference-video-preview" controls preload="metadata"></video>
+                          <div id="reference-file-meta" class="reference-meta"></div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="modify-instruction">修改要求（可选）</label>
+                      <textarea id="modify-instruction" maxlength="1000" placeholder="例如：保留镜头节奏，把场景改成秋天竹林，色调更温暖"></textarea>
+                    </div>
+                    <div class="helper-actions">
+                      <button id="analyze-reference-button" class="button button-secondary" type="button">分析视频并生成提示词</button>
+                      <button id="reload-reference-assets" class="inline-button" type="button">刷新作品列表</button>
+                    </div>
+                    <p class="helper-compliance">请仅上传你有权使用的参考视频。避免未经授权的人物肖像、声音、商标或侵权素材；开发 Mock 模式不会调用真实视觉模型。</p>
+                    <p id="reference-message" class="prompt-helper-message" role="status" aria-live="polite"></p>
+                  </div>
+                  <div class="prompt-editor-heading">
+                    <label for="prompt">视频创意 / Prompt</label>
+                    <div class="prompt-editor-actions">
+                      <button id="enhance-prompt-button" class="inline-button ai-action" type="button">AI 丰富提示词</button>
+                      <button id="undo-prompt-button" class="inline-button" type="button" disabled>撤销还原</button>
+                    </div>
+                  </div>
+                  <textarea id="prompt" maxlength="10000" placeholder="描述主体、动作、场景、镜头和画面氛围。例：晨雾从山谷升起，镜头缓缓推进一座古寺，松枝在微风中轻轻摇动。"></textarea>
+                  <p class="hint"><span id="prompt-count">0</span>/10000 字。不要使用未获授权的人物、照片、声音或商标素材。</p>
+                </div>
+                <div class="field">
+                  <label for="model">生成模型</label>
+                  <select id="model">
+                    <option value="doubao-seedance-2-0-260128">Seedance 2.0</option>
+                    <option value="doubao-seedance-2-0-fast-260128">Seedance 2.0 Fast</option>
+                    <option value="doubao-seedance-2-0-mini-260615">Seedance 2.0 Mini</option>
+                    <option value="doubao-seedance-2-5-260628">Seedance 2.5</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="duration">时长</label>
+                  <select id="duration">
+                    <option value="5">5 秒</option>
+                    <option value="10">10 秒</option>
+                    <option value="15">15 秒</option>
+                    <option value="20">20 秒</option>
+                    <option value="30">30 秒</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="aspect-ratio">画幅</label>
+                  <select id="aspect-ratio">
+                    <option value="9:16">竖屏 9:16</option>
+                    <option value="16:9">横屏 16:9</option>
+                    <option value="1:1">方形 1:1</option>
+                    <option value="4:3">4:3</option>
+                    <option value="3:4">3:4</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="resolution">分辨率</label>
+                  <select id="resolution">
+                    <option value="720p">720p</option>
+                    <option value="480p">480p</option>
+                    <option value="1080p">1080p</option>
+                    <option value="4k">4K</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-actions">
+                <button id="estimate-button" class="button button-primary" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 15.5 10.5 13l2 2L17 10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  估算费用
+                </button>
+                <button id="quote-button" class="button button-secondary" type="button" disabled>生成报价</button>
+              </div>
+              <p id="creator-message" class="status-line" role="status" aria-live="polite"></p>
+            </section>
+
+            <section class="card" aria-labelledby="quote-title">
+              <div class="card-header">
+                <div><h2 id="quote-title" class="card-title">费用报价与确认</h2><p class="card-description">报价创建不调用模型；只有确认后才会请求 Provider。</p></div>
+                <span class="step" aria-label="步骤 2">2</span>
+              </div>
+              <div id="quote-content" class="quote-box">
+                <div class="quote-empty">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11Z" stroke="currentColor" stroke-width="1.5"/><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <strong>还没有待确认的报价</strong><span>填写创意后先点击“估算费用”。</span>
+                </div>
+              </div>
+              <div id="confirm-actions" class="field-actions" hidden>
+                <button id="confirm-button" class="button button-primary" type="button">我已核对费用，确认并提交</button>
+              </div>
+              <p id="quote-message" class="status-line" role="status" aria-live="polite"></p>
+            </section>
+          </div>
+
+          <div class="right-column">
+            <section id="budget" class="card" aria-labelledby="budget-title">
+              <div class="card-header">
+                <div><h2 id="budget-title" class="card-title">我的预算限额</h2><p class="card-description">由租户自行决定；留空表示不设限。</p></div>
+              </div>
+              <div class="budget-list">
+                <div class="budget-row">
+                  <div class="budget-label">单次任务<span>限制单条视频费用</span></div>
+                  <div class="money-input"><span class="currency">¥</span><input id="single-budget" inputmode="decimal" type="number" min="0" step="0.01" placeholder="不限" aria-label="单次任务预算上限，不填表示不限"></div>
+                </div>
+                <div class="budget-row">
+                  <div class="budget-label">每日预算<span>按自然日累计估价</span></div>
+                  <div class="money-input"><span class="currency">¥</span><input id="daily-budget" inputmode="decimal" type="number" min="0" step="0.01" placeholder="不限" aria-label="每日预算上限，不填表示不限"></div>
+                </div>
+                <div class="budget-row">
+                  <div class="budget-label">每月预算<span>按自然月累计估价</span></div>
+                  <div class="money-input"><span class="currency">¥</span><input id="monthly-budget" inputmode="decimal" type="number" min="0" step="0.01" placeholder="不限" aria-label="每月预算上限，不填表示不限"></div>
+                </div>
+              </div>
+              <div class="budget-note">预算限额是你的自选控制项。即使都留空，每次真实生成仍须检查报价并单独确认。</div>
+              <div class="field-actions"><button id="save-budget-button" class="button button-secondary" type="button">保存预算设置</button></div>
+              <p id="budget-message" class="status-line" role="status" aria-live="polite"></p>
+            </section>
+
+            <section class="card" aria-labelledby="account-title">
+              <div class="card-header">
+                <div><h2 id="account-title" class="card-title">额度账户</h2><p class="card-description">可用额度与冻结额度分开记录。</p></div>
+              </div>
+              <div class="account-balance">
+                <div><div class="balance-caption">可用额度</div><div id="available-credit" class="balance-value">—</div></div>
+                <div class="balance-side">冻结中<strong id="frozen-credit">—</strong></div>
+              </div>
+              <p class="hint">此原型没有充值/支付入口。余额不足时会阻止确认提交。</p>
+              <p id="account-message" class="status-line" role="status" aria-live="polite"></p>
+            </section>
+
+            <section id="tasks" class="card task-card" aria-labelledby="tasks-title">
+              <div class="card-header">
+                <div><h2 id="tasks-title" class="card-title">最近任务</h2><p class="card-description">当前租户的 Clip 生成记录。</p></div>
+                <button id="reload-tasks" class="inline-button" type="button">刷新</button>
+              </div>
+              <div id="task-list" class="task-list"><div class="task-empty">连接服务后显示任务记录。</div></div>
+            </section>
+
+            <div class="security-card" role="note">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.3-2.8 7.4-7 9-4.2-1.6-7-4.7-7-9V6l7-2.5Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <div><strong>Ark Key 不在浏览器</strong><p>页面没有密钥输入框，不会写 localStorage。浏览器只请求同源业务 API，由服务端 Provider 读取凭证。</p></div>
+            </div>
+          </div>
+        </div>
+        <p class="footer-note">AI Video Studio · Stage 1 本地工作台 · 生产公开访问前必须完成认证、租户隔离与支付/账本安全验收</p>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+      const $ = (selector) => document.querySelector(selector);
+      const state = {
+        connected: false,
+        estimate: null,
+        quote: null,
+        task: null,
+        referenceFile: null,
+        referenceObjectUrl: null,
+        previousPrompt: null
+      };
+      const tenantInput = $("#tenant-id");
+      const projectInput = $("#project-id");
+      const money = new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" });
+
+      function setMessage(id, text, kind = "") {
+        const node = $(id);
+        node.textContent = text || "";
+        node.className = `status-line${kind ? ` ${kind}` : ""}`;
+      }
+
+      function taskRequest() {
+        return {
+          tenant_id: tenantInput.value.trim(),
+          project_id: projectInput.value.trim(),
+          prompt: $("#prompt").value.trim(),
+          model: $("#model").value,
+          duration: Number($("#duration").value),
+          aspect_ratio: $("#aspect-ratio").value,
+          resolution: $("#resolution").value
+        };
+      }
+
+      function updateDurationOptions() {
+        const model = $("#model").value;
+        const maxSeconds = model.startsWith("doubao-seedance-2-0") ? 15 : 30;
+        const duration = $("#duration");
+        for (const option of duration.options) {
+          option.disabled = Number(option.value) > maxSeconds;
+        }
+        if (Number(duration.value) > maxSeconds) duration.value = "15";
+      }
+
+      async function api(path, options = {}) {
+        if (location.protocol === "file:") {
+          throw new Error("请通过本地 FastAPI 服务访问此页面；双击打开只展示界面，不连接 API。");
+        }
+        const response = await fetch(path, {
+          ...options,
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+          credentials: "same-origin"
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = data.detail;
+          const message = typeof detail === "string" ? detail : detail?.message || detail?.code || `请求失败 (${response.status})`;
+          throw new Error(message);
+        }
+        return data;
+      }
+
+      async function promptApi(path, options = {}) {
+        if (location.protocol === "file:") {
+          throw new Error("请通过本地 FastAPI 服务访问此页面。");
+        }
+        const token = $("#prompt-api-token").value.trim();
+        if (!token) throw new Error("请输入租户 Prompt API 访问令牌；该令牌不是 Ark Key。");
+        const headers = { ...(options.headers || {}), "Authorization": `Bearer ${token}` };
+        if (!(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+        const response = await fetch(path, {
+          ...options,
+          headers,
+          credentials: "same-origin"
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = data.detail;
+          const message = typeof detail === "string" ? detail : detail?.message || detail?.code || `请求失败 (${response.status})`;
+          throw new Error(message);
+        }
+        return data;
+      }
+
+      function setReferenceMessage(text, kind = "") {
+        const node = $("#reference-message");
+        node.textContent = text || "";
+        node.style.color = kind === "error" ? "var(--red)" : kind === "success" ? "var(--green)" : "";
+      }
+
+      function clearReferencePreview() {
+        if (state.referenceObjectUrl) URL.revokeObjectURL(state.referenceObjectUrl);
+        state.referenceObjectUrl = null;
+        $("#reference-video-preview").removeAttribute("src");
+        $("#reference-preview").hidden = true;
+      }
+
+      function selectReferenceFile(file) {
+        if (!file) return;
+        const allowed = /\.(mp4|mov|m4v|webm)$/i.test(file.name);
+        if (!allowed || (file.type && !file.type.startsWith("video/"))) {
+          setReferenceMessage("请选择 MP4、MOV、M4V 或 WebM 视频文件。", "error");
+          return;
+        }
+        if (file.size > 100 * 1024 * 1024) {
+          setReferenceMessage("视频文件不能超过 100 MB。", "error");
+          return;
+        }
+        state.referenceFile = file;
+        $("#reference-asset").value = "";
+        clearReferencePreview();
+        state.referenceObjectUrl = URL.createObjectURL(file);
+        const video = $("#reference-video-preview");
+        const preview = $("#reference-preview");
+        const meta = $("#reference-file-meta");
+        video.src = state.referenceObjectUrl;
+        preview.hidden = false;
+        meta.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB · 正在读取视频信息`;
+        video.onloadedmetadata = () => {
+          const duration = Number.isFinite(video.duration) ? `${video.duration.toFixed(1)} 秒` : "时长未知";
+          const resolution = video.videoWidth && video.videoHeight
+            ? `${video.videoWidth}×${video.videoHeight}`
+            : "分辨率未知";
+          meta.textContent = `${file.name} · ${duration} · ${resolution}`;
+        };
+        setReferenceMessage("参考视频已选择；文件只临时上传分析，处理完成后删除临时帧。", "success");
+      }
+
+      async function loadReferenceAssets() {
+        const select = $("#reference-asset");
+        select.replaceChildren(new Option("加载租户已存视频…", ""));
+        try {
+          const projectId = $("#project-id").value.trim();
+          const result = await promptApi(`/api/v1/prompt/reference-assets?project_id=${encodeURIComponent(projectId)}`);
+          select.replaceChildren(new Option("选择当前租户已存视频作品", ""));
+          for (const asset of result.items || []) {
+            const duration = asset.duration_seconds ? `${Number(asset.duration_seconds).toFixed(1)}秒` : "时长未知";
+            const size = asset.width && asset.height ? `${asset.width}×${asset.height}` : "尺寸未知";
+            select.add(new Option(`${asset.file_name} · ${duration} · ${size}`, asset.asset_id));
+          }
+          if (!result.items?.length) {
+            select.replaceChildren(new Option("当前租户暂无可用视频作品", ""));
+          }
+          setReferenceMessage("已加载当前访问令牌所属租户的视频作品。", "success");
+        } catch (error) {
+          select.replaceChildren(new Option("请输入有效令牌后刷新作品列表", ""));
+          setReferenceMessage(error.message, "error");
+        }
+      }
+
+      function applyGeneratedPrompt(result, sourceLabel, messageTarget = "#reference-message") {
+        state.previousPrompt = $("#prompt").value;
+        $("#prompt").value = result.prompt;
+        $("#prompt-count").textContent = String(result.prompt.length);
+        $("#undo-prompt-button").disabled = false;
+        const mode = result.mode === "mock" ? "Mock 示例" : "分析服务";
+        if (messageTarget === "#reference-message") {
+          setReferenceMessage(`${sourceLabel}完成（${mode}）。${result.notice || ""}`, "success");
+        } else {
+          setMessage(messageTarget, `${sourceLabel}完成（${mode}）。${result.notice || ""}`, "success");
+        }
+      }
+
+      function setConnected(online, mode = "") {
+        state.connected = online;
+        const status = $("#server-status");
+        status.classList.toggle("online", online);
+        status.lastElementChild.textContent = online ? `服务已连接 · ${mode === "live" ? "Live（需逐笔确认）" : "Mock 模式"}` : "服务未连接";
+        $("#environment-text").textContent = online ? (mode === "live" ? "Live" : "Mock 演示") : "离线预览";
+        $("#environment-badge").style.background = online && mode === "live" ? "var(--green-soft)" : "";
+        $("#environment-badge").style.color = online && mode === "live" ? "var(--green)" : "";
+      }
+
+      async function refreshAccount() {
+        const tenant = tenantInput.value.trim();
+        if (!tenant || !state.connected) return;
+        try {
+          const account = await api(`/api/v1/billing/accounts/${encodeURIComponent(tenant)}`);
+          $("#available-credit").textContent = money.format(Number(account.available_credit_cny));
+          $("#frozen-credit").textContent = money.format(Number(account.frozen_credit_cny));
+          setMessage("#account-message", "", "");
+        } catch (error) {
+          setMessage("#account-message", error.message, "error");
+        }
+      }
+
+      async function loadBudget() {
+        const tenant = tenantInput.value.trim();
+        if (!tenant || !state.connected) return;
+        try {
+          const policy = await api(`/api/v1/budget-policy/${encodeURIComponent(tenant)}`);
+          $("#single-budget").value = policy.max_single_task_cny ?? "";
+          $("#daily-budget").value = policy.daily_limit_cny ?? "";
+          $("#monthly-budget").value = policy.monthly_limit_cny ?? "";
+        } catch (error) {
+          setMessage("#budget-message", error.message, "error");
+        }
+      }
+
+      async function loadTasks() {
+        const tenant = tenantInput.value.trim();
+        const list = $("#task-list");
+        if (!state.connected || !tenant) return;
+        try {
+          const tasks = await api(`/api/v1/video/tasks?tenant_id=${encodeURIComponent(tenant)}&limit=10`);
+          list.replaceChildren();
+          if (!tasks.length) {
+            const empty = document.createElement("div");
+            empty.className = "task-empty";
+            empty.textContent = "暂无视频任务。";
+            list.append(empty);
+            return;
+          }
+          for (const task of tasks) {
+            const item = document.createElement("article");
+            item.className = "task-item";
+            const top = document.createElement("div");
+            top.className = "task-top";
+            const name = document.createElement("div");
+            name.className = "task-name";
+            name.textContent = `${task.model} · ${task.task_id}`;
+            const status = document.createElement("span");
+            status.className = "task-status";
+            status.textContent = task.status;
+            top.append(name, status);
+            const meta = document.createElement("div");
+            meta.className = "task-meta";
+            const price = document.createElement("span");
+            price.textContent = `报价 ${money.format(Number(task.customer_price_cny || 0))}`;
+            const billing = document.createElement("span");
+            billing.textContent = task.billing_status || "—";
+            meta.append(price, billing);
+            item.append(top, meta);
+            list.append(item);
+          }
+        } catch (error) {
+          list.replaceChildren();
+          const empty = document.createElement("div");
+          empty.className = "task-empty";
+          empty.textContent = error.message;
+          list.append(empty);
+        }
+      }
+
+      async function checkService() {
+        if (location.protocol === "file:") {
+          setConnected(false);
+          $("#server-status").lastElementChild.textContent = "文件预览 · API 未连接";
+          return;
+        }
+        try {
+          const health = await api("/health");
+          setConnected(true, health.provider_mode);
+          await Promise.all([loadBudget(), refreshAccount(), loadTasks()]);
+        } catch (_) {
+          setConnected(false);
+        }
+      }
+
+      $("#prompt").addEventListener("input", (event) => {
+        $("#prompt-count").textContent = String(event.target.value.length);
+      });
+      $("#model").addEventListener("change", updateDurationOptions);
+      updateDurationOptions();
+
+      $("#prompt-api-token").addEventListener("change", loadReferenceAssets);
+      $("#reference-asset").addEventListener("change", () => {
+        if ($("#reference-asset").value) {
+          state.referenceFile = null;
+          $("#reference-file").value = "";
+          clearReferencePreview();
+          setReferenceMessage("已选择租户私有视频作品；后端会验证租户归属。", "success");
+        }
+      });
+      $("#reference-file").addEventListener("change", (event) => {
+        selectReferenceFile(event.target.files?.[0]);
+      });
+      const dropzone = $("#reference-dropzone");
+      dropzone.addEventListener("click", () => $("#reference-file").click());
+      dropzone.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          $("#reference-file").click();
+        }
+      });
+      for (const eventName of ["dragenter", "dragover"]) {
+        dropzone.addEventListener(eventName, (event) => {
+          event.preventDefault();
+          dropzone.classList.add("drag-over");
+        });
+      }
+      for (const eventName of ["dragleave", "drop"]) {
+        dropzone.addEventListener(eventName, (event) => {
+          event.preventDefault();
+          dropzone.classList.remove("drag-over");
+        });
+      }
+      dropzone.addEventListener("drop", (event) => {
+        selectReferenceFile(event.dataTransfer?.files?.[0]);
+      });
+      $("#reload-reference-assets").addEventListener("click", loadReferenceAssets);
+
+      $("#analyze-reference-button").addEventListener("click", async () => {
+        if (!state.connected) return setReferenceMessage("请先通过本地服务连接后端。", "error");
+        const assetId = $("#reference-asset").value;
+        if (!state.referenceFile && !assetId) {
+          return setReferenceMessage("请先拖入/选择参考视频，或选择一个已存视频作品。", "error");
+        }
+        const button = $("#analyze-reference-button");
+        button.disabled = true;
+        setReferenceMessage("正在校验视频并抽取关键帧…");
+        try {
+          let body;
+          if (state.referenceFile) {
+            body = new FormData();
+            body.append("file", state.referenceFile, state.referenceFile.name);
+          } else {
+            body = new FormData();
+            body.append("asset_id", assetId);
+          }
+          body.append("modify_instruction", $("#modify-instruction").value.trim());
+          body.append("project_id", projectInput.value.trim());
+          const result = await promptApi("/api/v1/prompt/from-video", {
+            method: "POST",
+            body
+          });
+          applyGeneratedPrompt(result, `参考视频分析（${result.metadata?.frames_extracted || 0} 帧）`);
+        } catch (error) {
+          setReferenceMessage(error.message, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      $("#enhance-prompt-button").addEventListener("click", async () => {
+        const rawPrompt = $("#prompt").value.trim();
+        if (!rawPrompt) return setMessage("#creator-message", "先写一句简单创意，再使用 AI 丰富提示词。", "error");
+        const button = $("#enhance-prompt-button");
+        button.disabled = true;
+        setMessage("#creator-message", "正在扩写提示词…");
+        try {
+          const result = await promptApi("/api/v1/prompt/enhance", {
+            method: "POST",
+            body: JSON.stringify({
+              raw_prompt: rawPrompt,
+              style: "写实电影感",
+              duration: Number($("#duration").value)
+            })
+          });
+          applyGeneratedPrompt(result, "提示词扩写", "#creator-message");
+          setMessage("#creator-message", "已回填专业提示词，可继续手工修改。", "success");
+        } catch (error) {
+          setMessage("#creator-message", error.message, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      $("#undo-prompt-button").addEventListener("click", () => {
+        if (state.previousPrompt === null) return;
+        $("#prompt").value = state.previousPrompt;
+        $("#prompt-count").textContent = String(state.previousPrompt.length);
+        state.previousPrompt = null;
+        $("#undo-prompt-button").disabled = true;
+        setMessage("#creator-message", "已恢复到 AI 操作前的内容。", "info");
+      });
+
+      $("#create-project-button").addEventListener("click", async () => {
+        if (!state.connected) return setMessage("#creator-message", "请先启动本地服务。", "error");
+        try {
+          await api("/api/v1/projects", {
+            method: "POST",
+            body: JSON.stringify({
+              tenant_id: tenantInput.value.trim(),
+              project_id: projectInput.value.trim(),
+              name: projectInput.value.trim() || "新项目",
+              budget_limit_cny: null
+            })
+          });
+          setMessage("#creator-message", "项目已创建。", "success");
+        } catch (error) {
+          if (error.message.includes("already exists")) {
+            setMessage("#creator-message", "项目 ID 已存在；提交时仍会由服务端检查租户归属。", "info");
+          } else {
+            setMessage("#creator-message", error.message, "error");
+          }
+        }
+      });
+
+      $("#save-budget-button").addEventListener("click", async () => {
+        if (!state.connected) return setMessage("#budget-message", "请先通过本地服务访问。", "error");
+        const parseLimit = (selector) => {
+          const raw = $(selector).value.trim();
+          return raw === "" ? null : raw;
+        };
+        try {
+          await api(`/api/v1/budget-policy/${encodeURIComponent(tenantInput.value.trim())}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              max_single_task_cny: parseLimit("#single-budget"),
+              daily_limit_cny: parseLimit("#daily-budget"),
+              monthly_limit_cny: parseLimit("#monthly-budget")
+            })
+          });
+          setMessage("#budget-message", "预算策略已保存。留空项不限制。", "success");
+        } catch (error) {
+          setMessage("#budget-message", error.message, "error");
+        }
+      });
+
+      $("#estimate-button").addEventListener("click", async () => {
+        if (!state.connected) return setMessage("#creator-message", "请在启动 FastAPI 后通过同源页面使用。", "error");
+        const payload = taskRequest();
+        if (!payload.prompt || !payload.tenant_id || !payload.project_id) {
+          return setMessage("#creator-message", "请填写租户、项目和创意内容。", "error");
+        }
+        try {
+          state.estimate = await api("/api/v1/video/estimate-cost", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+          state.quote = null;
+          $("#confirm-actions").hidden = true;
+          $("#quote-button").disabled = false;
+          $("#quote-content").innerHTML = `
+            <div class="quote-summary">
+              <div class="quote-price-row"><span class="quote-price-label">供应商费用估算</span><strong class="quote-price">${money.format(Number(state.estimate.estimated_cost_cny))}</strong></div>
+              <div class="quote-details">
+                <div class="quote-detail"><span>模型</span><strong>${escapeHtml(state.estimate.model)}</strong></div>
+                <div class="quote-detail"><span>时长 / 分辨率</span><strong>${state.estimate.duration} 秒 · ${escapeHtml(state.estimate.resolution)}</strong></div>
+                <div class="quote-detail"><span>单次限额</span><strong>${state.estimate.max_single_task_cny == null ? "不限" : money.format(Number(state.estimate.max_single_task_cny))}</strong></div>
+                <div class="quote-detail"><span>日 / 月限额</span><strong>${state.estimate.daily_limit_cny == null ? "不限" : money.format(Number(state.estimate.daily_limit_cny))} / ${state.estimate.monthly_limit_cny == null ? "不限" : money.format(Number(state.estimate.monthly_limit_cny))}</strong></div>
+              </div>
+              <p class="quote-policy">${escapeHtml(state.estimate.pricing_basis)}。估价不等于最终账单。</p>
+            </div>
+            <div class="confirm-note">下一步只会创建待确认报价，不会调用模型。你核对参数和金额后，再单独确认提交。</div>`;
+          setMessage("#creator-message", "估价完成；供应商调用尚未发生。", "success");
+          setMessage("#quote-message", "", "");
+        } catch (error) {
+          setMessage("#creator-message", error.message, "error");
+        }
+      });
+
+      $("#quote-button").addEventListener("click", async () => {
+        if (!state.estimate || !state.connected) return;
+        try {
+          const idem = globalThis.crypto?.randomUUID
+            ? `web-${crypto.randomUUID()}`
+            : `web-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+          state.quote = await api("/api/v1/video/tasks", {
+            method: "POST",
+            headers: { "Idempotency-Key": idem },
+            body: JSON.stringify(taskRequest())
+          });
+          $("#confirm-actions").hidden = false;
+          setMessage("#quote-message", `报价已保存，待确认。报价编号：${state.quote.quote_id}`, "info");
+          await refreshAccount();
+          await loadTasks();
+        } catch (error) {
+          setMessage("#quote-message", error.message, "error");
+        }
+      });
+
+      $("#confirm-button").addEventListener("click", async () => {
+        if (!state.quote || !state.connected) return;
+        const amount = state.quote.customer_price_cny;
+        const accepted = window.confirm(`即将确认本次视频生成费用 ${money.format(Number(amount))}。\n确认后，服务端会冻结相应额度并提交任务。是否继续？`);
+        if (!accepted) return;
+        $("#confirm-button").disabled = true;
+        try {
+          state.task = await api(`/api/v1/video/tasks/${encodeURIComponent(state.quote.task_id)}/confirm`, {
+            method: "POST",
+            body: JSON.stringify({
+              tenant_id: tenantInput.value.trim(),
+              quote_id: state.quote.quote_id,
+              accepted_cost_cny: amount
+            })
+          });
+          setMessage("#quote-message", `任务状态：${state.task.status} · 账务：${state.task.billing_status}`, "success");
+          await Promise.all([refreshAccount(), loadTasks()]);
+        } catch (error) {
+          setMessage("#quote-message", error.message, "error");
+        } finally {
+          $("#confirm-button").disabled = false;
+        }
+      });
+
+      $("#refresh-button").addEventListener("click", checkService);
+      $("#reload-tasks").addEventListener("click", loadTasks);
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[char]);
+      }
+
+      checkService();
+    })();
+  </script>
+</body>
+</html>

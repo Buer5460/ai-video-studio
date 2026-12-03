@@ -33,6 +33,75 @@ class ProjectCreate(BaseModel):
         return validate_identifier(value)
 
 
+class BudgetPolicyUpdate(BaseModel):
+    max_single_task_cny: Decimal | None = Field(default=None, ge=0)
+    daily_limit_cny: Decimal | None = Field(default=None, ge=0)
+    monthly_limit_cny: Decimal | None = Field(default=None, ge=0)
+
+    @field_validator(
+        "max_single_task_cny",
+        "daily_limit_cny",
+        "monthly_limit_cny",
+    )
+    @classmethod
+    def finite_or_unlimited(cls, value: Decimal | None) -> Decimal | None:
+        if value is not None and not value.is_finite():
+            raise ValueError("budget limits must be finite")
+        return value
+
+
+class BudgetPolicyView(BaseModel):
+    tenant_id: str
+    max_single_task_cny: Decimal | None
+    daily_limit_cny: Decimal | None
+    monthly_limit_cny: Decimal | None
+
+
+class CompositionCreate(BaseModel):
+    tenant_id: str = Field(min_length=1, max_length=64)
+    project_id: str = Field(min_length=1, max_length=64)
+    created_by: str = Field(default="local-user", min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=200)
+    clip_output_ids: list[str] = Field(min_length=1, max_length=100)
+
+    @field_validator("tenant_id", "project_id")
+    @classmethod
+    def safe_identifier(cls, value: str) -> str:
+        return validate_identifier(value)
+
+    @field_validator("clip_output_ids")
+    @classmethod
+    def unique_outputs(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("clip_output_ids must not contain duplicates")
+        if any(not item or len(item) > 64 for item in value):
+            raise ValueError("clip output IDs must be non-empty and at most 64 characters")
+        return value
+
+
+class CompositionTaskView(BaseModel):
+    task_id: str
+    tenant_id: str
+    project_id: str
+    title: str
+    clip_output_ids: list[str]
+    status: str
+    idempotent_replay: bool = False
+
+
+class PromptEnhanceRequest(BaseModel):
+    raw_prompt: str = Field(min_length=1, max_length=2000)
+    style: str | None = Field(default=None, max_length=120)
+    duration: int | None = Field(default=None, ge=4, le=30)
+
+
+class PromptAssistResponse(BaseModel):
+    prompt: str
+    mode: str
+    notice: str
+    metadata: dict | None = None
+
+
 class VideoTaskCreate(BaseModel):
     tenant_id: str = Field(min_length=1, max_length=64)
     project_id: str = Field(min_length=1, max_length=64)
@@ -43,6 +112,7 @@ class VideoTaskCreate(BaseModel):
     duration: int = Field(default=5, ge=4, le=30)
     aspect_ratio: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1|4:3|3:4|adaptive)$")
     resolution: str = Field(default="720p", pattern=r"^(480p|720p|1080p|4k)$")
+    generate_audio: bool = True
 
     @field_validator("tenant_id", "project_id")
     @classmethod
@@ -73,7 +143,9 @@ class CostEstimate(BaseModel):
     currency: Literal["CNY"] = "CNY"
     pricing_basis: str
     requires_confirmation: bool = True
-    max_single_task_budget_cny: Decimal
+    max_single_task_cny: Decimal | None = None
+    daily_limit_cny: Decimal | None = None
+    monthly_limit_cny: Decimal | None = None
 
 
 class VideoTaskView(BaseModel):
@@ -84,8 +156,12 @@ class VideoTaskView(BaseModel):
     model: str
     status: str
     estimated_cost_cny: Decimal
+    customer_price_cny: Decimal | None
     actual_provider_cost_cny: Decimal | None
+    gross_margin_cny: Decimal | None
     currency: str
+    billing_status: str
+    settlement_status: str
     quote_id: str
     quote_expires_at: str
     provider_task_id: str | None

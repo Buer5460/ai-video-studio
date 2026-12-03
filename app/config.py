@@ -38,12 +38,16 @@ class Settings:
     tos_bucket: str | None
     tos_region: str
     tos_endpoint: str
-    max_single_task_budget_cny: Decimal
-    daily_budget_cny: Decimal
-    monthly_budget_cny: Decimal
     base_cost_per_second_cny: Decimal
+    ark_requests_per_second: Decimal
+    ark_burst: int
     quote_ttl_seconds: int
     max_result_size_bytes: int
+    prompt_visual_mode: str
+    prompt_text_mode: str
+    prompt_requests_per_minute: int
+    prompt_max_video_bytes: int
+    prompt_max_video_seconds: int
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -53,12 +57,6 @@ class Settings:
         api_key = os.getenv("ARK_API_KEY", "").strip() or None
         if mode == "live" and not api_key:
             raise ValueError("ARK_API_KEY is required when ARK_MODE=live")
-        daily_budget = _decimal_env("DAILY_BUDGET_CNY", "0")
-        monthly_budget = _decimal_env("MONTHLY_BUDGET_CNY", "0")
-        if mode == "live" and (daily_budget <= 0 or monthly_budget <= 0):
-            raise ValueError(
-                "Non-zero DAILY_BUDGET_CNY and MONTHLY_BUDGET_CNY are required for live mode"
-            )
         tos_access_key = os.getenv("TOS_ACCESS_KEY", "").strip() or None
         tos_secret_key = os.getenv("TOS_SECRET_KEY", "").strip() or None
         tos_bucket = os.getenv("TOS_BUCKET", "").strip() or None
@@ -70,6 +68,14 @@ class Settings:
             db_path = Path(database_url.removeprefix("sqlite:///"))
             if not db_path.is_absolute():
                 db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        rate = _decimal_env("ARK_REQUESTS_PER_SECOND", "1.0")
+        if rate <= 0:
+            raise ValueError("ARK_REQUESTS_PER_SECOND must be greater than zero")
+        visual_mode = os.getenv("PROMPT_VISUAL_MODE", "mock").strip().lower()
+        text_mode = os.getenv("PROMPT_TEXT_MODE", "mock").strip().lower()
+        if visual_mode not in {"mock", "ark"} or text_mode not in {"mock", "ark"}:
+            raise ValueError("Prompt modes must be 'mock' or 'ark'")
 
         return cls(
             database_url=database_url,
@@ -86,18 +92,24 @@ class Settings:
             tos_endpoint=os.getenv(
                 "TOS_ENDPOINT", "https://tos-cn-beijing.volces.com"
             ).strip(),
-            max_single_task_budget_cny=_decimal_env(
-                "MAX_SINGLE_TASK_BUDGET_CNY", "20.00"
-            ),
-            daily_budget_cny=daily_budget,
-            monthly_budget_cny=monthly_budget,
             base_cost_per_second_cny=_decimal_env(
                 "BASE_COST_PER_SECOND_CNY", "1.00"
             ),
+            ark_requests_per_second=rate,
+            ark_burst=_int_env("ARK_BURST", 1),
             quote_ttl_seconds=_int_env("QUOTE_TTL_SECONDS", 600),
             max_result_size_bytes=_int_env(
                 "MAX_RESULT_SIZE_BYTES", 300 * 1024 * 1024
             ),
+            prompt_visual_mode=visual_mode,
+            prompt_text_mode=text_mode,
+            prompt_requests_per_minute=_int_env(
+                "PROMPT_MAX_REQUESTS_PER_MINUTE", 10
+            ),
+            prompt_max_video_bytes=_int_env(
+                "PROMPT_MAX_VIDEO_BYTES", 100 * 1024 * 1024
+            ),
+            prompt_max_video_seconds=_int_env("PROMPT_MAX_VIDEO_SECONDS", 60),
         )
 
 

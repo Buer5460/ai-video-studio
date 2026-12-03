@@ -134,14 +134,40 @@ def test_project_budget_blocks_task_creation(client):
     assert result.json()["detail"]["code"] == "project_budget_exceeded"
 
 
-def test_estimate_rejects_over_single_task_limit(client, project, monkeypatch):
-    monkeypatch.setenv("MAX_SINGLE_TASK_BUDGET_CNY", "4.00")
-    result = client.post(
+def test_budget_defaults_to_unlimited_and_user_can_set_single_task_cap(client, project):
+    initial = client.get("/api/v1/budget-policy/tenant-test")
+    assert initial.status_code == 200
+    assert initial.json() == {
+        "tenant_id": "tenant-test",
+        "max_single_task_cny": None,
+        "daily_limit_cny": None,
+        "monthly_limit_cny": None,
+    }
+
+    estimate = client.post(
         "/api/v1/video/estimate-cost",
         json=task_payload(),
     )
-    assert result.status_code == 422
-    assert result.json()["detail"]["code"] == "single_task_budget_exceeded"
+    assert estimate.status_code == 200
+    assert estimate.json()["estimated_cost_cny"] == "5.00"
+    assert estimate.json()["max_single_task_cny"] is None
+
+    updated = client.put(
+        "/api/v1/budget-policy/tenant-test",
+        json={
+            "max_single_task_cny": "4.00",
+            "daily_limit_cny": None,
+            "monthly_limit_cny": None,
+        },
+    )
+    assert updated.status_code == 200
+    blocked = client.post(
+        "/api/v1/video/tasks",
+        headers={"Idempotency-Key": "idem-test-user-cap"},
+        json=task_payload(),
+    )
+    assert blocked.status_code == 422
+    assert blocked.json()["detail"]["code"] == "single_task_budget_exceeded"
 
 
 def test_provider_is_not_called_for_unconfirmed_task(client, project):
@@ -187,8 +213,6 @@ def test_live_generation_is_blocked_until_tos_private_status_verified(
     monkeypatch.setenv("TOS_ACCESS_KEY", "fake-only-test-value")
     monkeypatch.setenv("TOS_SECRET_KEY", "fake-only-test-value")
     monkeypatch.setenv("TOS_BUCKET", "fake-only-test-bucket")
-    monkeypatch.setenv("DAILY_BUDGET_CNY", "100")
-    monkeypatch.setenv("MONTHLY_BUDGET_CNY", "1000")
 
     calls = []
 
@@ -220,8 +244,16 @@ def test_live_generation_is_blocked_until_tos_private_status_verified(
     app.state.provider_factory = None
 
 
-def test_daily_budget_counts_unconfirmed_quotes(client, project, monkeypatch):
-    monkeypatch.setenv("DAILY_BUDGET_CNY", "5.00")
+def test_daily_budget_counts_unconfirmed_quotes(client, project):
+    policy = client.put(
+        "/api/v1/budget-policy/tenant-test",
+        json={
+            "max_single_task_cny": None,
+            "daily_limit_cny": "5.00",
+            "monthly_limit_cny": None,
+        },
+    )
+    assert policy.status_code == 200
     first = client.post(
         "/api/v1/video/tasks",
         headers={"Idempotency-Key": "idem-test-daily-1"},
@@ -235,3 +267,24 @@ def test_daily_budget_counts_unconfirmed_quotes(client, project, monkeypatch):
     assert first.status_code == 201
     assert second.status_code == 422
     assert second.json()["detail"]["code"] == "daily_budget_exceeded"
+
+
+def test_same_origin_workbench_and_task_list(client, project):
+    homepage = client.get("/")
+    assert homepage.status_code == 200
+    assert "text/html" in homepage.headers["content-type"]
+    assert "video/estimate-cost" in homepage.text
+    assert "ARK_API_KEY" not in homepage.text
+
+    created = client.post(
+        "/api/v1/video/tasks",
+        headers={"Idempotency-Key": "idem-workbench-list-01"},
+        json=task_payload(),
+    )
+    assert created.status_code == 201
+    listing = client.get(
+        "/api/v1/video/tasks",
+        params={"tenant_id": "tenant-test", "limit": 10},
+    )
+    assert listing.status_code == 200
+    assert any(item["task_id"] == created.json()["task_id"] for item in listing.json())

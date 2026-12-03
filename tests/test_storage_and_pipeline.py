@@ -157,13 +157,20 @@ def test_result_pipeline_downloads_ephemerally_then_persists_object_metadata(
 ):
     monkeypatch.setattr(
         result_module,
-        "probe_video",
-        lambda path: {
-            "format": {"duration": "5.0"},
-            "streams": [
-                {"codec_type": "video", "codec_name": "h264", "width": 720, "height": 1280},
-                {"codec_type": "audio", "codec_name": "aac"},
-            ],
+        "inspect_video_quality",
+        lambda path, **kwargs: {
+            "passed": True,
+            "issues": [],
+            "metadata": {
+                "format": {"duration": "5.0"},
+                "streams": [
+                    {"codec_type": "video", "codec_name": "h264", "width": 720, "height": 1280},
+                    {"codec_type": "audio", "codec_name": "aac"},
+                ],
+            },
+            "file_size_bytes": 10,
+            "black_frame_analysis": {"black_segment_count": 0},
+            "audio_present": True,
         },
     )
     settings = replace(get_settings(), max_result_size_bytes=1000)
@@ -175,6 +182,7 @@ def test_result_pipeline_downloads_ephemerally_then_persists_object_metadata(
         tenant_id="tenant-a",
         project_id="project-a",
         status="succeeded",
+        parameters={"duration": 5, "generate_audio": True},
     )
     signed_url = "https://ark-acg-cn-beijing.tos-cn-beijing.volces.com/video.mp4?sig=temporary-test-only"
     video = ResultPipeline(settings, storage, http, temp_dir=tmp_path).deliver(

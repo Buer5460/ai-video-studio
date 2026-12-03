@@ -1,6 +1,6 @@
 import uuid
 
-from app.providers.base import ProviderTask
+from app.providers.base import CancelResult, ProviderTask
 
 
 class MockProvider:
@@ -15,3 +15,6 @@ class MockProvider:
 
     def query_task(self, provider_task_id: str) -> ProviderTask:
         return ProviderTask(task_id=provider_task_id, status="running")
+
+    def cancel_task(self, provider_task_id: str) -> CancelResult:
+        return CancelResult(cancelled=True, status="cancelled")

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import TaskEvent, VideoOutput, VideoTask, utcnow
-from app.services.quality import probe_video
+from app.services.quality import QualityCheckError, inspect_video_quality
 from app.storage.tos_service import TosService
 
 
@@ -91,7 +91,14 @@ class ResultPipeline:
 
             if not tmp_path.stat().st_size:
                 raise ResultPipelineError("Provider returned an empty video")
-            metadata = probe_video(tmp_path)
+            quality_report = inspect_video_quality(
+                tmp_path,
+                expected_duration_seconds=task.parameters.get("duration"),
+                require_audio=bool(task.parameters.get("generate_audio", False)),
+            )
+            if not quality_report["passed"]:
+                raise ResultPipelineError("Video failed file-level quality checks")
+            metadata = quality_report["metadata"]
             streams = metadata.get("streams", [])
             video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
             if not video_stream:
@@ -124,6 +131,7 @@ class ResultPipeline:
                 height=video_stream.get("height"),
                 video_codec=video_stream.get("codec_name"),
                 audio_codec=audio_stream.get("codec_name") if audio_stream else None,
+                quality_report=quality_report,
             )
             db.add(video)
             db.add(
@@ -149,7 +157,7 @@ class ResultPipeline:
         except ResultPipelineError:
             db.rollback()
             raise
-        except (requests.RequestException, OSError, ValueError) as exc:
+        except (requests.RequestException, OSError, ValueError, QualityCheckError) as exc:
             db.rollback()
             raise ResultPipelineError("Result download or validation failed") from exc
         finally:

@@ -12,9 +12,18 @@ class ProviderTask:
     error_message: str | None = None
 
 
+@dataclass(frozen=True)
+class CancelResult:
+    cancelled: bool
+    status: str
+    message: str | None = None
+
+
 class VideoProvider(Protocol):
     code: str
 
     def create_task(self, request: dict, idempotency_key: str) -> ProviderTask: ...
 
     def query_task(self, provider_task_id: str) -> ProviderTask: ...
+
+    def cancel_task(self, provider_task_id: str) -> CancelResult: ...

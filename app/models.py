@@ -25,7 +25,45 @@ class Tenant(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    available_credit_cny: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    frozen_credit_cny: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    credit_version: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TenantApiKey(Base):
+    __tablename__ = "tenant_api_keys"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    label: Mapped[str] = mapped_column(String(120), nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BudgetPolicy(Base):
+    __tablename__ = "budget_policies"
+
+    tenant_id: Mapped[str] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True
+    )
+    max_single_task_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    daily_limit_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    monthly_limit_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    updated_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
 
 
 class Project(Base):
@@ -59,6 +97,7 @@ class VideoTask(Base):
     estimated_cost_cny: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     actual_provider_cost_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
     customer_price_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    gross_margin_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
     currency: Mapped[str] = mapped_column(String(3), default="CNY", nullable=False)
     billing_status: Mapped[str] = mapped_column(String(32), default="unbilled", nullable=False)
     settlement_status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
@@ -77,6 +116,54 @@ class VideoTask(Base):
     events: Mapped[list["TaskEvent"]] = relationship(
         back_populates="task", cascade="all, delete-orphan"
     )
+
+
+# The current provider task table is clip-only; keep this alias explicit in
+# application code while preserving the initial migration's stable table name.
+ClipTask = VideoTask
+
+
+class UsageLedger(Base):
+    __tablename__ = "usage_ledger"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("video_tasks.id"), nullable=False, unique=True
+    )
+    estimated_cost_cny: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    actual_provider_cost_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    customer_price_cny: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    gross_margin_cny: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="CNY")
+    pricing_basis: Mapped[str] = mapped_column(String(255), nullable=False)
+    billing_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    settlement_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_usage: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class CreditTransaction(Base):
+    __tablename__ = "credit_transactions"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_credit_tx_idempotency"),
+        Index("ix_credit_tx_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    task_id: Mapped[str] = mapped_column(ForeignKey("video_tasks.id"), nullable=False)
+    transaction_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    amount_cny: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    available_after_cny: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    frozen_after_cny: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class TaskEvent(Base):
@@ -100,7 +187,12 @@ class VideoOutput(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False, index=True)
-    task_id: Mapped[str] = mapped_column(ForeignKey("video_tasks.id"), nullable=False, index=True)
+    task_id: Mapped[str | None] = mapped_column(
+        ForeignKey("video_tasks.id"), nullable=True, index=True
+    )
+    composition_task_id: Mapped[str | None] = mapped_column(
+        ForeignKey("composition_tasks.id"), nullable=True, index=True
+    )
     tos_key: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True)
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     size_bytes: Mapped[int] = mapped_column(nullable=False)
@@ -110,4 +202,46 @@ class VideoOutput(Base):
     height: Mapped[int | None] = mapped_column()
     video_codec: Mapped[str | None] = mapped_column(String(80))
     audio_codec: Mapped[str | None] = mapped_column(String(80))
+    quality_report: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CompositionTask(Base):
+    __tablename__ = "composition_tasks"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "idempotency_key",
+            name="uq_composition_tenant_idempotency",
+        ),
+        Index("ix_composition_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    timeline: Mapped[dict] = mapped_column(JSON, nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class CompositionTaskEvent(Base):
+    __tablename__ = "composition_task_events"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("composition_tasks.id"), nullable=False, index=True
+    )
+    from_status: Mapped[str | None] = mapped_column(String(40))
+    to_status: Mapped[str] = mapped_column(String(40), nullable=False)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    details: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
