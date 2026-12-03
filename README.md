@@ -62,7 +62,7 @@ Content-Type: application/json
 
 ## TOS 状态
 
-`POST /api/v1/video/tasks/{task_id}/sync` 是人工触发的查询与结果交付操作：仅已确认且有供应商任务 ID 时执行；成功结果会下载、ffprobe 检查并上传私有 TOS。当前 TOS 只读核验返回 HeadBucket HTTP 404，Bucket/Region/Endpoint 尚未确认，因此结果转存尚不能验收。应用不会自动创建 Bucket 或更改权限。
+`POST /api/v1/video/tasks/{task_id}/sync` 是人工触发的查询与结果交付操作：仅已确认且有供应商任务 ID 时执行；成功结果会下载、ffprobe 检查并上传私有 TOS。只读检查发现旧配置中的 Bucket 名不匹配；经授权从账号列表确认同 Region 私有 Bucket 后，已写入被 Git 忽略的 `.env.local`（只含 TOS 配置，`ARK_MODE=mock`）。ACL/Policy 私有已验证；尚未上传任何对象或运行真实付费任务。应用不会自动创建 Bucket 或更改权限。
 
 ## 测试
 
