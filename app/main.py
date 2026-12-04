@@ -70,6 +70,7 @@ from app.services.result_pipeline import ResultPipeline, ResultPipelineError
 from app.services.prompt_assist import (
     PromptAssistError,
     download_tos_reference,
+    estimate_ai_assist_cost_cny,
     extract_representative_frames,
     get_text_prompt_enhancer,
     get_video_prompt_analyzer,
@@ -895,12 +896,46 @@ def enhance_prompt(
 ):
     require_scope(auth, "prompt:enhance")
     _consume_prompt_rate_limit(auth.tenant_id, settings)
-    try:
-        prompt = get_text_prompt_enhancer(settings.prompt_text_mode).enhance(
-            payload.raw_prompt,
-            payload.style,
-            payload.duration,
+    estimated_cost: Decimal | None = None
+    if payload.use_ai:
+        if settings.prompt_text_mode != "ark":
+            raise HTTPException(
+                400,
+                detail={
+                    "code": "ai_assist_not_available",
+                    "message": "AI 辅助未启用：服务端 PROMPT_TEXT_MODE 未设为 ark",
+                },
+            )
+        if not payload.consent_token:
+            raise HTTPException(
+                400,
+                detail={
+                    "code": "consent_required",
+                    "message": "使用 AI 前需先确认预估费用，请勾选同意后重试",
+                },
+            )
+        estimated_cost = estimate_ai_assist_cost_cny(
+            raw_prompt=payload.raw_prompt,
+            style=payload.style,
+            duration=payload.duration,
+            is_visual=False,
+            settings=settings,
         )
+        if (
+            settings.prompt_max_ai_cost_cny > 0
+            and estimated_cost > settings.prompt_max_ai_cost_cny
+        ):
+            raise HTTPException(
+                400,
+                detail={
+                    "code": "ai_cost_exceeds_limit",
+                    "message": f"预估费用 ¥{estimated_cost} 超过单次上限 ¥{settings.prompt_max_ai_cost_cny}",
+                },
+            )
+    try:
+        prompt = get_text_prompt_enhancer(
+            settings.prompt_text_mode, settings
+        ).enhance(payload.raw_prompt, payload.style, payload.duration)
     except PromptAssistError as exc:
         raise HTTPException(
             exc.status_code,
@@ -912,8 +947,10 @@ def enhance_prompt(
         notice=(
             "Mock 模式按文本结构扩写，未调用真实大模型。"
             if settings.prompt_text_mode == "mock"
-            else "Real provider adapter is disabled in this build."
+            else "已调用 Ark 文本模型生成提示词。"
         ),
+        estimated_cost_cny=estimated_cost,
+        cost_confirmed=bool(payload.use_ai),
     )
 
 
@@ -923,12 +960,33 @@ def prompt_from_video(
     asset_id: str | None = Form(default=None, max_length=64),
     project_id: str = Form(min_length=1, max_length=64),
     modify_instruction: str = Form(default="", max_length=1000),
+    use_ai: str = Form(default="false"),
+    consent_token: str | None = Form(default=None, max_length=128),
     auth: TenantAuthContext = Depends(require_tenant_api_key),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
     require_scope(auth, "prompt:analyze")
     _consume_prompt_rate_limit(auth.tenant_id, settings)
+    use_ai_bool = use_ai.strip().lower() in {"true", "1", "yes"}
+    estimated_cost: Decimal | None = None
+    if use_ai_bool:
+        if settings.prompt_visual_mode != "ark":
+            raise HTTPException(
+                400,
+                detail={
+                    "code": "ai_assist_not_available",
+                    "message": "AI 辅助未启用：服务端 PROMPT_VISUAL_MODE 未设为 ark",
+                },
+            )
+        if not consent_token:
+            raise HTTPException(
+                400,
+                detail={
+                    "code": "consent_required",
+                    "message": "使用 AI 前需先确认预估费用，请勾选同意后重试",
+                },
+            )
     if bool(file) == bool(asset_id):
         raise HTTPException(
             422,
@@ -1001,23 +1059,41 @@ def prompt_from_video(
                 metadata["duration_seconds"],
                 max_frames=5,
             )
-            prompt = get_video_prompt_analyzer(settings.prompt_visual_mode).analyze(
-                frame_paths,
-                modify_instruction,
-                metadata,
-            )
+            if use_ai_bool:
+                estimated_cost = estimate_ai_assist_cost_cny(
+                    raw_prompt=modify_instruction or "",
+                    style=None,
+                    duration=None,
+                    is_visual=True,
+                    frame_count=len(frame_paths),
+                    settings=settings,
+                )
+                if (
+                    settings.prompt_max_ai_cost_cny > 0
+                    and estimated_cost > settings.prompt_max_ai_cost_cny
+                ):
+                    raise HTTPException(
+                        400,
+                        detail={
+                            "code": "ai_cost_exceeds_limit",
+                            "message": f"预估费用 ¥{estimated_cost} 超过单次上限 ¥{settings.prompt_max_ai_cost_cny}",
+                        },
+                    )
+            prompt = get_video_prompt_analyzer(
+                settings.prompt_visual_mode, settings
+            ).analyze(frame_paths, modify_instruction, metadata)
             result_metadata = {
                 **metadata,
                 "frames_extracted": len(frame_paths),
                 "reference_source": "upload" if file is not None else "tenant_asset",
             }
+    except HTTPException:
+        raise
     except PromptAssistError as exc:
         raise HTTPException(
             exc.status_code,
             detail={"code": exc.code, "message": exc.message},
         ) from exc
-    except HTTPException:
-        raise
     except Exception as exc:
         raise HTTPException(
             503,
@@ -1033,9 +1109,11 @@ def prompt_from_video(
         notice=(
             "Mock 模式未识别帧内真实语义；提示词根据修改要求生成，真实视觉分析接口保持关闭。"
             if settings.prompt_visual_mode == "mock"
-            else "Real provider adapter is disabled in this build."
+            else "已调用 Ark 视觉模型分析参考视频。"
         ),
         metadata=result_metadata,
+        estimated_cost_cny=estimated_cost,
+        cost_confirmed=use_ai_bool,
     )
 
 

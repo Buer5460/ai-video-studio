@@ -45,6 +45,10 @@ class Settings:
     max_result_size_bytes: int
     prompt_visual_mode: str
     prompt_text_mode: str
+    prompt_text_model: str | None
+    prompt_visual_model: str | None
+    prompt_max_ai_cost_cny: Decimal
+    prompt_max_frame_count: int
     prompt_requests_per_minute: int
     prompt_max_video_bytes: int
     prompt_max_video_seconds: int
@@ -90,6 +94,14 @@ class Settings:
         text_mode = os.getenv("PROMPT_TEXT_MODE", "mock").strip().lower()
         if visual_mode not in {"mock", "ark"} or text_mode not in {"mock", "ark"}:
             raise ValueError("Prompt modes must be 'mock' or 'ark'")
+        prompt_text_model = os.getenv("PROMPT_TEXT_MODEL", "").strip() or None
+        prompt_visual_model = os.getenv("PROMPT_VISUAL_MODEL", "").strip() or None
+        max_ai_cost = _decimal_env("PROMPT_MAX_AI_COST_CNY", "0.00")
+        max_frame_count = _int_env("PROMPT_MAX_FRAME_COUNT", "5")
+        if text_mode == "ark" and not prompt_text_model:
+            raise ValueError("PROMPT_TEXT_MODEL is required when PROMPT_TEXT_MODE=ark")
+        if visual_mode == "ark" and not prompt_visual_model:
+            raise ValueError("PROMPT_VISUAL_MODEL is required when PROMPT_VISUAL_MODE=ark")
         app_env = os.getenv("APP_ENV", "development").strip().lower()
         if app_env not in {"development", "production"}:
             raise ValueError("APP_ENV must be 'development' or 'production'")
@@ -146,6 +158,10 @@ class Settings:
             ),
             prompt_visual_mode=visual_mode,
             prompt_text_mode=text_mode,
+            prompt_text_model=prompt_text_model,
+            prompt_visual_model=prompt_visual_model,
+            prompt_max_ai_cost_cny=max_ai_cost,
+            prompt_max_frame_count=max_frame_count,
             prompt_requests_per_minute=_int_env(
                 "PROMPT_MAX_REQUESTS_PER_MINUTE", 10
             ),

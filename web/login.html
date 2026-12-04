@@ -3,71 +3,250 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f6fa">
+  <meta name="theme-color" content="#071426">
   <title>登录｜AI Video Studio</title>
   <style>
     :root {
-      color-scheme: light;
-      --ink: #13233b; --muted: #64748b; --line: #dce3ed;
-      --blue: #1768ac; --blue-dark: #0e4e89; --surface: #fff;
-      --canvas: #f3f6fa; --red: #b42318;
+      --ink: #e8eef6;
+      --muted: #94a3b8;
+      --line: rgba(96, 165, 250, 0.25);
+      --blue: #3b82f6;
+      --blue-dark: #1d4ed8;
+      --cyan: #22d3ee;
+      --surface: rgba(15, 23, 42, 0.6);
+      --surface-strong: rgba(15, 23, 42, 0.85);
+      --canvas: #071426;
+      --red: #f87171;
+      --green: #34d399;
+      --r: 16px;
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
       min-width: 320px; min-height: 100vh; margin: 0;
-      display: grid; place-items: center; padding: 22px;
-      background: radial-gradient(circle at 15% 15%, #e8f2fb 0, transparent 32%), var(--canvas);
+      background: var(--canvas);
       color: var(--ink);
       font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI",
         "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
         "Noto Sans CJK SC", sans-serif;
+      overflow-x: hidden;
     }
     button, input { font: inherit; }
-    :focus-visible { outline: 3px solid #79b8ed; outline-offset: 2px; }
-    .card { width: min(100%, 430px); padding: 30px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 20px 55px rgba(19,35,59,.09); }
-    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
-    .mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: #1768ac; color: #fff; }
-    .mark svg { width: 24px; height: 24px; }
-    .brand strong { display: block; font-size: 15px; }
-    .brand span { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; }
-    h1 { margin: 0; font-size: 26px; letter-spacing: -.025em; }
-    .intro { margin: 7px 0 23px; color: var(--muted); font-size: 13px; }
-    .field { margin-top: 15px; }
-    label { display: block; margin-bottom: 6px; color: #34445a; font-size: 13px; font-weight: 650; }
-    input { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px; color: var(--ink); background: #fff; }
-    input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(23,104,172,.13); }
-    .button { width: 100%; min-height: 48px; margin-top: 23px; border: 0; border-radius: 10px; background: var(--blue); color: #fff; font-weight: 700; cursor: pointer; }
-    .button:hover { background: var(--blue-dark); }
-    .button:disabled { opacity: .58; cursor: wait; }
-    .message { min-height: 22px; margin: 10px 0 0; color: var(--red); font-size: 12px; }
-    .invite { margin: 20px 0 0; padding: 11px 12px; border-radius: 9px; background: #f4f7fb; color: #53657b; font-size: 12px; }
-    .security { display: flex; gap: 8px; align-items: flex-start; margin-top: 17px; color: #52705f; font-size: 11px; }
-    .security svg { width: 16px; height: 16px; flex: 0 0 auto; color: #18794e; }
-    @media (max-width: 420px) { .card { padding: 23px 19px; } h1 { font-size: 23px; } }
+    :focus-visible { outline: 3px solid rgba(59, 130, 246, 0.5); outline-offset: 2px; }
+
+    /* 背景装饰光晕 */
+    body::before {
+      content: ""; position: fixed; inset: 0;
+      background:
+        radial-gradient(600px 400px at 10% -10%, rgba(59, 130, 246, 0.12), transparent 45%),
+        radial-gradient(500px 300px at 110% 0%, rgba(34, 211, 238, 0.08), transparent 40%),
+        radial-gradient(700px 500px at 50% 110%, rgba(30, 58, 138, 0.15), transparent 50%);
+      pointer-events: none; z-index: -1;
+    }
+
+    .page {
+      min-height: 100vh;
+      padding: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @media (min-width: 768px) {
+      .page { padding: 0; }
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      width: min(100%, 460px);
+      max-height: 100vh;
+      overflow-y: auto;
+    }
+
+    @media (min-width: 768px) {
+      .shell {
+        flex-direction: row;
+        width: min(92vw, 1024px);
+        height: min(88vh, 640px);
+        overflow: hidden;
+      }
+    }
+
+    .left {
+      display: none; /* 桌面才显示 */
+      flex: 1;
+      min-width: 0;
+      padding: 40px;
+      background: linear-gradient(135deg, rgba(7, 20, 38, 0.9) 0%, rgba(15, 23, 42, 0.7) 100%);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    @media (min-width: 768px) { .left { display: flex; } }
+
+    .brand {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 10px;
+    }
+    .mark {
+      width: 40px; height: 40px; display: grid; place-items: center;
+      border-radius: 12px; background: linear-gradient(135deg, var(--blue), var(--cyan));
+      box-shadow: 0 0 20px rgba(59, 130, 246, 0.45);
+    }
+    .mark svg { width: 22px; height: 22px; color: #fff; }
+    .brand strong { display: block; font-size: 17px; letter-spacing: -.02em; }
+    .brand span { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; }
+
+    .left h2 {
+      margin: 26px 0 10px; font-size: 26px; letter-spacing: -.02em;
+      background: linear-gradient(to right, #fff 60%, var(--blue) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .left p {
+      color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0 0 24px;
+    }
+    .info {
+      display: grid; gap: 12px;
+    }
+    .info-item {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: rgba(30, 58, 138, 0.15);
+    }
+    .info-item svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--cyan); margin-top: 2px; }
+    .info-item div { font-size: 13px; color: var(--ink); }
+    .info-item div b { color: var(--blue); }
+
+    .right {
+      flex: 0 0 auto; width: min(100%, 430px);
+      padding: 32px 24px;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    @media (min-width: 768px) {
+      .right { width: 430px; padding: 40px; }
+    }
+
+    .card {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      background: var(--surface);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.45),
+        0 0 0 1px rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(12px);
+    }
+
+    .card-head {
+      padding: 24px 24px 12px; border-bottom: 1px solid var(--line);
+    }
+    .card-head .brand { margin-bottom: 4px; }
+    .card-head strong { font-size: 16px; }
+    h1 {
+      margin: 14px 0 6px; font-size: 24px; letter-spacing: -.025em;
+    }
+    .intro { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+
+    .field { margin-top: 16px; }
+    label {
+      display: block; margin-bottom: 7px; color: var(--muted);
+      font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
+    }
+    input {
+      width: 100%; min-height: 48px; padding: 11px 14px;
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 11px; color: var(--ink);
+      background: rgba(2, 6, 23, 0.7);
+    }
+    input::placeholder { color: rgba(148, 163, 184, 0.45); }
+    input:focus {
+      outline: none; border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+    }
+
+    .button {
+      width: 100%; min-height: 50px; margin-top: 24px; border: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--blue), var(--blue-dark));
+      color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
+    }
+    .button:hover { filter: brightness(1.08); box-shadow: 0 0 24px rgba(59, 130, 246, 0.5); }
+    .button:active { filter: brightness(0.95); }
+    .button:disabled { opacity: .6; cursor: not-allowed; box-shadow: none; }
+
+    .message { min-height: 22px; margin: 12px 0 0; color: var(--red); font-size: 12px; }
+    .invite { margin: 18px 0 0; padding: 12px 14px; border-radius: 10px;
+      border: 1px solid rgba(30, 58, 138, 0.3); background: rgba(30, 58, 138, 0.15);
+      color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .security {
+      display: flex; gap: 8px; align-items: flex-start; margin-top: 16px;
+      color: rgba(148, 163, 184, 0.7); font-size: 11px; line-height: 1.5;
+    }
+    .security svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--cyan); margin-top: 1px; }
+
+    @media (max-width: 480px) {
+      .page { padding: 16px; }
+      .right { padding: 24px 16px; }
+      h1 { font-size: 21px; }
+      .card { border-radius: 14px; }
+    }
     @media (prefers-reduced-motion: reduce) { *,*::before,*::after { transition-duration: .01ms !important; } }
   </style>
 </head>
 <body>
-  <main class="card">
-    <div class="brand">
-      <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9Z" stroke="currentColor" stroke-width="1.7"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor"/></svg></div>
-      <div><strong>AI Video Studio</strong><span>智能视频生产平台</span></div>
+  <div class="page">
+    <div class="shell">
+      <div class="left">
+        <div class="brand">
+          <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9Z" stroke="currentColor" stroke-width="1.7"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor"/></svg></div>
+          <div><strong>AI Video Studio</strong><span>智能视频生产平台</span></div>
+        </div>
+        <h2>安全登录，开启视频创作</h2>
+        <p>登录你的工作区，管理视频项目与生成任务。所有模型密钥仅保留在服务端，浏览器不接触任何 Ark 密钥。</p>
+        <div class="info">
+          <div class="info-item">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.3-2.8 7.4-7 9-4.2-1.6-7-4.7-7-9V6l7-2.5Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div><b>HttpOnly 会话</b>：登录凭据仅由浏览器自动携带，页面脚本不可读取。</div>
+          </div>
+          <div class="info-item">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2Z" stroke="currentColor" stroke-width="1.7"/></svg>
+            <div><b>组织隔离</b>：登录需填写组织代码，不同租户数据完全隔离。</div>
+          </div>
+          <div class="info-item">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v6M12 3h.01M12 21h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <div><b>演示环境</b>：当前为公网 Mock 演示，不产生真实模型调用与分发。</div>
+          </div>
+        </div>
+      </div>
+      <div class="right">
+        <div class="card">
+          <div class="card-head">
+            <div class="brand">
+              <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9Z" stroke="currentColor" stroke-width="1.7"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor"/></svg></div>
+              <div><strong>AI Video Studio</strong><span>欢迎回来</span></div>
+            </div>
+            <h1>登录工作区</h1>
+            <p class="intro">请填写工作邮箱、组织代码与密码。</p>
+          </div>
+          <form id="login-form">
+            <div class="field"><label for="email">工作邮箱</label><input id="email" name="email" type="email" autocomplete="username" required maxlength="320" placeholder="name@company.com"></div>
+            <div class="field"><label for="tenant-id">组织代码</label><input id="tenant-id" name="tenant_id" autocomplete="organization" required maxlength="64" placeholder="由组织管理员提供"></div>
+            <div class="field"><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"></div>
+            <button id="submit-button" class="button" type="submit">登录工作区</button>
+            <p id="message" class="message" role="status" aria-live="polite"></p>
+          </form>
+          <p class="invite">当前采用管理员预置账号。尚未开通账号？请联系组织管理员；公开自助注册和邮箱验证尚未开放。</p>
+          <div class="security">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.3-2.8 7.4-7 9-4.2-1.6-7-4.7-7-9V6l7-2.5Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>会话使用 HttpOnly Cookie；页面不会读取、保存或传输 Ark API Key。</span>
+          </div>
+        </div>
+      </div>
     </div>
-    <h1>欢迎回来</h1>
-    <p class="intro">登录你的工作区，继续管理视频项目与生成任务。</p>
-    <form id="login-form">
-      <div class="field"><label for="email">工作邮箱</label><input id="email" name="email" type="email" autocomplete="username" required maxlength="320" placeholder="name@company.com"></div>
-      <div class="field"><label for="tenant-id">组织代码</label><input id="tenant-id" name="tenant_id" autocomplete="organization" required maxlength="64" placeholder="由组织管理员提供"></div>
-      <div class="field"><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"></div>
-      <button id="submit-button" class="button" type="submit">登录工作区</button>
-      <p id="message" class="message" role="status" aria-live="polite"></p>
-    </form>
-    <p class="invite">当前采用管理员预置账号。尚未开通账号？请联系组织管理员；公开自助注册和邮箱验证尚未开放。</p>
-    <div class="security">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.3-2.8 7.4-7 9-4.2-1.6-7-4.7-7-9V6l7-2.5Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>会话使用 HttpOnly Cookie；页面不会读取、保存或传输 Ark API Key。</span>
-    </div>
-  </main>
+  </div>
   <script>
     (() => {
       "use strict";

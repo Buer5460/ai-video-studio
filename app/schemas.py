@@ -93,6 +93,8 @@ class PromptEnhanceRequest(BaseModel):
     raw_prompt: str = Field(min_length=1, max_length=2000)
     style: str | None = Field(default=None, max_length=120)
     duration: int | None = Field(default=None, ge=4, le=30)
+    use_ai: bool = Field(default=False)
+    consent_token: str | None = Field(default=None, max_length=128)
 
 
 class PromptAssistResponse(BaseModel):
@@ -100,6 +102,8 @@ class PromptAssistResponse(BaseModel):
     mode: str
     notice: str
     metadata: dict | None = None
+    estimated_cost_cny: Decimal | None = None
+    cost_confirmed: bool = False
 
 
 class VideoTaskCreate(BaseModel):

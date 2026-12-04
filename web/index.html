@@ -3,103 +3,295 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f6fa">
+  <meta name="theme-color" content="#071426">
   <title>AI Video Studio｜视频创作</title>
   <style>
     :root {
-      --ink:#13233b; --soft:#44536a; --muted:#71809a; --line:#dfe6ef;
-      --blue:#1768ac; --blue-dark:#0e4e89; --blue-soft:#eaf3fb;
-      --green:#18794e; --green-soft:#eaf7f0; --amber:#8a5a00; --amber-soft:#fff6e2;
-      --red:#b42318; --surface:#fff; --soft-bg:#f7f9fc; --canvas:#f2f5fa;
-      --shadow:0 8px 26px rgba(19,35,59,.06); --r:14px;
+      --ink: #e8eef6;
+      --soft: #94a3b8;
+      --muted: #64748b;
+      --line: rgba(96, 165, 250, 0.25);
+      --blue: #3b82f6;
+      --blue-dark: #1d4ed8;
+      --cyan: #22d3ee;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --surface: rgba(15, 23, 42, 0.55);
+      --surface-strong: rgba(15, 23, 42, 0.75);
+      --canvas: #071426;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+      --r: 16px;
     }
-    *{box-sizing:border-box}
-    html{min-width:320px;background:var(--canvas)}
-    body{margin:0;color:var(--ink);background:var(--canvas);
-      font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
-    button,input,textarea,select{font:inherit}
-    button{cursor:pointer} a{color:inherit}
-    :focus-visible{outline:3px solid #7bb8ed;outline-offset:2px}
-    .skip{position:absolute;left:12px;top:-60px;z-index:20;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:8px}
-    .skip:focus{top:12px}
-    .top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:62px;padding:10px clamp(16px,3vw,34px);background:#fff;border-bottom:1px solid var(--line)}
-    .brand{display:flex;align-items:center;gap:10px}
-    .brand .mark{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:var(--blue);color:#fff}
-    .brand .mark svg{width:21px;height:21px}
-    .brand strong{display:block;font-size:14px}
-    .brand span{display:block;color:var(--muted);font-size:11px}
-    .top-right{display:flex;align-items:center;gap:9px}
-    .pill{padding:5px 10px;border-radius:999px;background:var(--amber-soft);color:var(--amber);font-size:11px;font-weight:700}
-    .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 14px;border:1px solid transparent;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none}
-    .btn.primary{background:var(--blue);color:#fff}.btn.primary:hover{background:var(--blue-dark)}
-    .btn.ghost{background:#fff;border-color:var(--line);color:var(--soft)}.btn.ghost:hover{background:var(--soft-bg)}
-    .btn.small{min-height:36px;padding:6px 10px;font-size:12px}
-    .btn:disabled{opacity:.5;cursor:not-allowed}
-    .wrap{width:min(1100px,100%);margin:0 auto;padding:26px clamp(14px,3vw,32px) 60px}
-    .hero{margin-bottom:22px}
-    .hero h1{margin:0;font-size:clamp(23px,2.5vw,30px);letter-spacing:-.02em}
-    .hero p{margin:6px 0 0;color:var(--muted);font-size:13px}
-    .notice{display:flex;gap:10px;align-items:flex-start;margin:0 0 20px;padding:11px 13px;border:1px solid #f0dfb8;border-radius:11px;background:#fffbf1;color:#6b4b0d;font-size:12px}
-    .notice svg{width:17px;height:17px;flex:0 0 auto;margin-top:1px}
-    .stepper{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap}
-    .stepper a{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--soft);font-size:12px;text-decoration:none}
-    .stepper a.on{border-color:var(--blue);background:var(--blue-soft);color:var(--blue-dark);font-weight:700}
-    .stepper b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#eef2f6;font-size:11px}
-    .stepper a.on b{background:var(--blue);color:#fff}
-    .card{padding:20px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow);margin-bottom:18px}
-    .card h2{margin:0;font-size:17px}
-    .card .desc{margin:4px 0 0;color:var(--muted);font-size:12px}
-    .head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
-    .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-    .field label{display:block;margin-bottom:5px;color:#31435c;font-size:12px;font-weight:700}
-    input,textarea,select{width:100%;min-height:42px;padding:9px 11px;border:1px solid #cbd5e1;border-radius:9px;color:var(--ink);background:#fff}
-    textarea{min-height:120px;resize:vertical;line-height:1.6}
-    input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(23,104,172,.12)}
-    .hint{color:var(--muted);font-size:11px;margin:4px 0 0}
-    .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-    .actions[hidden]{display:none}
-    .msg{min-height:18px;margin:9px 0 0;font-size:12px;color:var(--muted)}
-    .msg.err{color:var(--red)}.msg.ok{color:var(--green)}.msg.info{color:var(--blue)}
-    .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-    .tabs button{padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--soft);font-size:12px}
-    .tabs button.on{background:var(--blue-soft);border-color:#bcdcf2;color:var(--blue-dark);font-weight:700}
-    .library-list{display:grid;gap:10px;max-height:320px;overflow:auto;padding-right:3px}
-    .tpl{padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--soft-bg)}
-    .tpl-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
-    .tpl h3{margin:0;font-size:13px}
-    .tpl .badge{padding:2px 7px;border-radius:999px;background:#e6eef6;color:#516780;font-size:10px}
-    .tpl p{margin:6px 0;color:var(--soft);font-size:11px;line-height:1.55;max-height:3.1em;overflow:hidden}
-    .tpl .actions{margin-top:8px}
-    .quote{display:grid;gap:10px;padding:14px;border:1px solid #cfe1f0;border-radius:12px;background:#f6fbff}
-    .price{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-    .price strong{font-size:25px;color:#0c4778}
-    .price span{color:var(--muted);font-size:12px}
-    .quote-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:9px;border-top:1px solid #daeaf5}
-    .quote-meta div{font-size:11px;color:var(--muted)}
-    .quote-meta b{display:block;color:var(--ink);font-size:12px}
-    .task-list{display:grid;gap:9px}
-    .task{padding:11px;border:1px solid var(--line);border-radius:10px}
-    .task .row{display:flex;justify-content:space-between;gap:9px;align-items:center}
-    .task .name{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .tag{padding:3px 8px;border-radius:999px;background:#eef2f6;color:#46576c;font-size:10px;white-space:nowrap}
-    .tag.ok{background:var(--green-soft);color:var(--green)}
-    .video-card{display:flex;gap:13px;align-items:center;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--soft-bg)}
-    .video-card video{width:120px;max-height:90px;border-radius:8px;background:#10233d}
-    .video-meta{flex:1;min-width:160px;font-size:12px;color:var(--soft)}
-    .video-meta strong{display:block;margin-bottom:3px;font-size:13px}
-    .chk{display:flex;gap:9px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:12px}
-    .chk input{width:auto;min-height:auto}
-    .channels{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
-    .record{padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:11px;color:var(--soft)}
-    .details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
-    .details summary{cursor:pointer;color:var(--blue);font-size:12px;font-weight:700}
-    .details .inner{padding-top:10px}
-    .muted{color:var(--muted);font-size:11px}
-    .safe{display:flex;gap:9px;padding:11px;border:1px solid #cce4d6;border-radius:10px;background:var(--green-soft);color:#3f6955;font-size:11px}
-    .safe svg{width:17px;height:17px;flex:0 0 auto;color:var(--green)}
-    @media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
-    @media(max-width:480px){.top{padding:8px 13px}.brand span{display:none}.wrap{padding:19px 13px 40px}.card{padding:16px}.actions .btn{width:100%}}
-    @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+    * { box-sizing: border-box; }
+    html { min-width: 320px; }
+    body {
+      margin: 0; color: var(--ink); background: var(--canvas);
+      font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI",
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+        "Noto Sans CJK SC", sans-serif;
+      overflow-x: hidden;
+    }
+    button, input, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid rgba(59, 130, 246, 0.5); outline-offset: 2px; }
+
+    body::before {
+      content: ""; position: fixed; inset: 0;
+      background:
+        radial-gradient(700px 450px at 15% 10%, rgba(59, 130, 246, 0.10), transparent 45%),
+        radial-gradient(600px 350px at 110% 0%, rgba(34, 211, 238, 0.06), transparent 40%),
+        radial-gradient(800px 500px at 50% 120%, rgba(30, 58, 138, 0.12), transparent 50%);
+      pointer-events: none; z-index: -1;
+    }
+
+    .skip {
+      position: absolute; left: 12px; top: -60px; z-index: 20;
+      padding: 8px 12px; background: var(--surface-strong); border: 1px solid var(--line);
+      border-radius: 8px; color: var(--ink); text-decoration: none;
+    }
+    .skip:focus { top: 12px; }
+
+    .top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; min-height: 60px; padding: 10px clamp(14px, 3vw, 30px);
+      border-bottom: 1px solid var(--line); background: var(--surface-strong);
+      backdrop-filter: blur(10px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand .mark {
+      width: 34px; height: 34px; display: grid; place-items: center;
+      border-radius: 10px; background: linear-gradient(135deg, var(--blue), var(--cyan));
+      box-shadow: 0 0 14px rgba(59, 130, 246, 0.4);
+    }
+    .brand .mark svg { width: 19px; height: 19px; }
+    .brand strong { display: block; font-size: 14px; letter-spacing: -.01em; }
+    .brand span { display: block; color: var(--muted); font-size: 11px; }
+    .top-right { display: flex; align-items: center; gap: 10px; }
+    .pill {
+      padding: 5px 11px; border-radius: 999px;
+      background: rgba(59, 130, 246, 0.12); border: 1px solid var(--line);
+      color: var(--cyan); font-size: 11px; font-weight: 700;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      gap: 7px; min-height: 42px; padding: 8px 14px; border: 1px solid transparent;
+      border-radius: 11px; font-size: 13px; font-weight: 700; text-decoration: none;
+    }
+    .btn.primary {
+      background: linear-gradient(135deg, var(--blue), var(--blue-dark)); color: #fff;
+      box-shadow: 0 0 16px rgba(59, 130, 246, 0.35);
+    }
+    .btn.primary:hover { filter: brightness(1.08); box-shadow: 0 0 22px rgba(59, 130, 246, 0.5); }
+    .btn.ghost {
+      background: var(--surface); border-color: var(--line); color: var(--soft);
+    }
+    .btn.ghost:hover { background: rgba(59, 130, 246, 0.12); border-color: var(--blue); color: #fff; }
+    .btn.small { min-height: 36px; padding: 6px 11px; font-size: 12px; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; filter: grayscale(.4); }
+
+    .wrap {
+      width: min(1120px, 100%); margin: 0 auto;
+      padding: 24px clamp(14px, 3vw, 30px) 60px;
+    }
+    @media (max-width: 640px) { .wrap { padding: 20px 14px 50px; } }
+
+    .hero { margin-bottom: 20px; }
+    .hero h1 { margin: 0; font-size: clamp(22px, 2.5vw, 28px); letter-spacing: -.02em; }
+    .hero p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+
+    .notice {
+      display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px;
+      padding: 11px 14px; border: 1px solid var(--line); border-radius: var(--r);
+      background: var(--surface); color: var(--soft); font-size: 12px;
+    }
+    .notice svg { width: 17px; height: 17px; flex: 0 0 auto; margin-top: 1px; color: var(--cyan); }
+
+    .stepper {
+      display: flex; gap: 8px; margin: 0 0 16px; flex-wrap: wrap;
+    }
+    .stepper a {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 13px; border: 1px solid var(--line); border-radius: 999px;
+      background: var(--surface); color: var(--soft); font-size: 12px; text-decoration: none;
+    }
+    .stepper a.on {
+      border-color: var(--blue); background: rgba(59, 130, 246, 0.12);
+      color: var(--cyan); font-weight: 700;
+    }
+    .stepper b {
+      display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+      background: rgba(30, 58, 138, 0.6); font-size: 11px;
+    }
+    .stepper a.on b { background: var(--blue); color: #fff; }
+
+    .card {
+      padding: 20px; border: 1px solid var(--line); border-radius: var(--r);
+      background: var(--surface); box-shadow: var(--shadow); margin-bottom: 18px;
+      backdrop-filter: blur(8px);
+    }
+    .card h2 { margin: 0; font-size: 17px; }
+    .card .desc { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .head {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 12px; margin-bottom: 14px;
+    }
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .field label {
+      display: block; margin-bottom: 6px; color: var(--soft);
+      font-size: 12px; font-weight: 700; letter-spacing: .01em;
+    }
+    input, textarea, select {
+      width: 100%; min-height: 44px; padding: 9px 12px;
+      border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 10px;
+      color: var(--ink); background: rgba(2, 6, 23, 0.6);
+    }
+    input::placeholder, textarea::placeholder { color: rgba(148, 163, 184, 0.45); }
+    textarea { min-height: 120px; resize: vertical; line-height: 1.6; }
+    input:focus, textarea:focus, select:focus {
+      outline: none; border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+    .hint { color: var(--muted); font-size: 11px; margin: 4px 0 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .actions[hidden] { display: none; }
+    .msg { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+    .msg.err { color: var(--red); }
+    .msg.ok { color: var(--green); }
+    .msg.info { color: var(--cyan); }
+
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .tabs button {
+      padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px;
+      background: var(--surface); color: var(--soft); font-size: 12px;
+    }
+    .tabs button.on {
+      background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700;
+    }
+    .library-list { display: grid; gap: 10px; max-height: 300px; overflow: auto; padding-right: 4px; }
+    .tpl {
+      padding: 12px; border: 1px solid var(--line); border-radius: 11px;
+      background: rgba(30, 58, 138, 0.12);
+    }
+    .tpl-top { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    .tpl h3 { margin: 0; font-size: 13px; }
+    .tpl .badge {
+      padding: 2px 7px; border-radius: 999px; background: rgba(30, 58, 138, 0.4);
+      color: #94a3b8; font-size: 10px;
+    }
+    .tpl p { margin: 6px 0; color: var(--soft); font-size: 11px; line-height: 1.55; max-height: 3.1em; overflow: hidden; }
+    .tpl .actions { margin-top: 8px; }
+
+    .quote {
+      display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line);
+      border-radius: 13px; background: var(--surface-strong);
+    }
+    .price {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    }
+    .price strong { font-size: 26px; color: var(--cyan); }
+    .price span { color: var(--muted); font-size: 12px; }
+    .quote-meta {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      padding-top: 10px; border-top: 1px solid rgba(96, 165, 250, 0.2);
+    }
+    .quote-meta div { font-size: 11px; color: var(--muted); }
+    .quote-meta b { display: block; color: var(--ink); font-size: 12px; }
+
+    .task-list { display: grid; gap: 9px; }
+    .task { padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: rgba(30, 58, 138, 0.1); }
+    .task .row { display: flex; justify-content: space-between; gap: 9px; align-items: center; }
+    .task .name { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag { padding: 3px 8px; border-radius: 999px; background: rgba(30, 58, 138, 0.4); color: #94a3b8; font-size: 10px; white-space: nowrap; }
+    .tag.ok { background: rgba(52, 211, 153, 0.18); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+
+    .video-card {
+      display: flex; gap: 13px; align-items: center; flex-wrap: wrap;
+      padding: 12px; border: 1px solid var(--line); border-radius: 11px;
+      background: rgba(30, 58, 138, 0.1);
+    }
+    .video-card video { width: 120px; max-height: 90px; border-radius: 8px; background: #071426; }
+    .video-meta { flex: 1; min-width: 160px; font-size: 12px; color: var(--soft); }
+    .video-meta strong { display: block; margin-bottom: 3px; font-size: 13px; color: var(--ink); }
+
+    .chk {
+      display: flex; gap: 9px; align-items: center; padding: 8px 12px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+      font-size: 12px;
+    }
+    .chk input { width: auto; min-height: auto; }
+    .channels { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+    .record {
+      padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px;
+      font-size: 11px; color: var(--soft); background: var(--surface);
+    }
+
+    .details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+    .details summary { cursor: pointer; color: var(--blue); font-size: 12px; font-weight: 700; }
+    .details .inner { padding-top: 10px; }
+
+    .safe {
+      display: flex; gap: 9px; padding: 12px; border: 1px solid rgba(30, 58, 138, 0.4);
+      border-radius: 11px; background: rgba(30, 58, 138, 0.2);
+      color: #94a3b8; font-size: 11px;
+    }
+    .safe svg { width: 17px; height: 17px; flex: 0 0 auto; color: var(--cyan); }
+
+    /* AI 开关 */
+    .ai-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+    .ai-toggle {
+      position: relative; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .ai-toggle input { display: none; }
+    .ai-track {
+      width: 44px; height: 24px; border-radius: 999px;
+      background: rgba(96, 165, 250, 0.25); border: 1px solid var(--line);
+      position: relative; transition: background .2s, border-color .2s;
+    }
+    .ai-toggle input:checked + .ai-track { background: var(--blue); border-color: var(--blue); box-shadow: 0 0 12px rgba(59, 130, 246, 0.45); }
+    .ai-knob {
+      width: 18px; height: 18px; border-radius: 50%; background: #fff;
+      position: absolute; top: 2px; left: 2px; transition: transform .2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,.3);
+    }
+    .ai-toggle input:checked + .ai-track .ai-knob { transform: translateX(20px); }
+    .ai-label { font-size: 12.5px; color: var(--soft); cursor: pointer; user-select: none; }
+    .ai-label b { color: var(--ink); }
+    .ai-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* 费用确认对话框 */
+    #ai-confirm-dialog {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: rgba(2, 6, 23, 0.7); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center;
+    }
+    .dialog {
+      width: min(92vw, 420px); padding: 26px; border: 1px solid var(--line);
+      border-radius: var(--r); background: var(--surface-strong);
+      box-shadow: var(--shadow); backdrop-filter: blur(14px);
+    }
+    .dialog h3 { margin: 0 0 8px; font-size: 17px; }
+    .dialog p { color: var(--soft); font-size: 13px; line-height: 1.6; margin: 0 0 16px; }
+    .dialog .price-row {
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: 12px; border: 1px solid var(--line); border-radius: 11px;
+      background: var(--surface); margin-bottom: 18px;
+    }
+    .dialog .price-amount { font-size: 22px; color: var(--cyan); font-weight: 700; }
+    .dialog-actions { display: flex; gap: 10px; }
+    .dialog-actions .btn { flex: 1; }
+
+    @media (max-width: 820px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) {
+      .top { padding: 8px 12px; }
+      .brand span { display: none; }
+      .stepper a { font-size: 11px; padding: 7px 10px; }
+      .card { padding: 16px; }
+      .actions .btn { width: 100%; }
+      .wrap { padding: 16px 12px 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
   </style>
 </head>
 <body>
@@ -116,10 +308,10 @@
   </header>
 
   <main id="main" class="wrap">
-    <div class="hero"><h1>三步做出你的视频</h1><p>先写创意，再确认费用，最后一键分发。就这么简单。</p></div>
+    <div class="hero"><h1>三步做出你的视频</h1><p>先写创意，再确认费用，最后一键分发。</p></div>
     <div class="notice" role="note">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 21 20H3l9-16.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9v4.5M12 17h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <div id="notice-text">当前为本地演示版：不会调用真实付费模型，也不会向任何平台发布内容。</div>
+      <div id="notice-text">当前为公网 Mock 演示：不会调用真实付费模型，也不会向任何平台发布内容。</div>
     </div>
     <nav class="stepper" aria-label="操作步骤">
       <a href="#step1" class="on"><b>1</b>写创意</a>
@@ -128,7 +320,7 @@
     </nav>
 
     <section id="step1" class="card">
-      <div class="head"><div><h2>第一步：你的创意</h2><p class="desc">从词库挑一个、上传参考视频、或写一句话让 AI 帮你扩写。</p></div></div>
+      <div class="head"><div><h2>第一步：你的创意</h2><p class="desc">从词库挑一个、上传参考视频、或开启 AI 辅助扩写。</p></div></div>
 
       <div class="field" style="margin-bottom:16px">
         <label for="project-id">这次视频放在哪个项目？</label>
@@ -136,20 +328,20 @@
         <p class="hint">只需一个项目名，系统会自动为你创建。</p>
       </div>
 
-      <div class="card" style="box-shadow:none;background:#fbfcfe;margin-bottom:16px">
+      <div class="card" style="box-shadow:none;background:rgba(30,58,138,0.12);margin-bottom:16px">
         <div class="head" style="margin-bottom:10px"><div><h2 style="font-size:14px">① 从词库挑一个</h2><p class="desc">点一下就填好，还能继续改。</p></div></div>
         <div class="grid2" style="margin-bottom:10px">
           <input id="library-keyword" placeholder="搜关键词，例如：古风、带货、运镜" maxlength="120">
           <select id="library-scope" aria-label="词库范围"><option value="all">全部词库</option><option value="mine">我的词库</option></select>
         </div>
         <div id="library-tabs" class="tabs"></div>
-        <div id="library-list" class="library-list"><div class="muted">正在加载词库…</div></div>
+        <div id="library-list" class="library-list"><div class="muted" style="color:var(--muted)">正在加载词库…</div></div>
         <div class="actions">
           <button id="save-current" class="btn ghost small" type="button">把我写好的存进我的词库</button>
         </div>
       </div>
 
-      <div class="card" style="box-shadow:none;background:#fbfcfe;margin-bottom:16px">
+      <div class="card" style="box-shadow:none;background:rgba(30,58,138,0.12);margin-bottom:16px">
         <div class="head" style="margin-bottom:10px"><div><h2 style="font-size:14px">② 照着参考视频改（可选）</h2><p class="desc">上传视频或选已有的，告诉它你想换成什么风格。</p></div></div>
         <div class="grid2">
           <div id="drop" class="chk" role="button" tabindex="0" style="justify-content:center;min-height:74px;border-style:dashed">拖入视频，或点击选择文件</div>
@@ -157,19 +349,27 @@
           <div>
             <label for="reference-asset">或者选一个已做好的视频</label>
             <select id="reference-asset"><option value="">选择已有视频</option></select>
-            <div id="reference-info" class="muted" style="margin-top:5px"></div>
+            <div id="reference-info" class="muted" style="margin-top:5px;color:var(--muted)"></div>
           </div>
         </div>
         <div class="field" style="margin-top:10px"><label for="modify-instruction">想怎么改？（可不填）</label><input id="modify-instruction" maxlength="1000" placeholder="例如：保留这个镜头节奏，把场景换成秋天竹林"></div>
         <div class="actions"><button id="analyze-video" class="btn ghost small" type="button">分析视频并生成提示词</button></div>
-        <p class="muted" style="margin:7px 0 0">请只上传你有权使用的视频，不要用未经授权的人物照片、声音或品牌素材。</p>
+        <p class="muted" style="margin:7px 0 0;color:var(--muted)">请只上传你有权使用的视频，不要用未经授权的人物照片、声音或品牌素材。</p>
       </div>
 
       <div class="field">
         <label for="prompt">③ 视频创意 / 提示词</label>
         <textarea id="prompt" maxlength="10000" placeholder="写一句话就行，例如：山间古寺晨雾"></textarea>
         <p class="hint"><span id="prompt-count">0</span>/10000 字。上面的词库、参考视频都会填到这里，你可以随便改。</p>
-        <div class="actions">
+        <div class="ai-row">
+          <label class="ai-toggle">
+            <input type="checkbox" id="use-ai">
+            <div class="ai-track"><div class="ai-knob"></div></div>
+          </label>
+          <label class="ai-label" for="use-ai"><b>使用 AI 辅助</b>（可能产生费用，关闭则免费）</label>
+        </div>
+        <div id="ai-estimate" class="ai-hint" style="display:none">预估费用：<span id="ai-estimate-amount">¥0.00</span>，点击下方按钮后将弹窗确认。</div>
+        <div class="actions" style="margin-top:8px">
           <button id="enhance" class="btn ghost small" type="button">AI 帮我写专业一点</button>
           <button id="undo" class="btn ghost small" type="button" disabled>撤销还原</button>
         </div>
@@ -187,7 +387,7 @@
           <option value="doubao-seedance-2-5-260628">Seedance 2.5</option>
         </select></div>
         <div class="field"><label for="duration">时长</label><select id="duration">
-          <option value="5">5 秒</option><option value="10">10 秒</option><option value="15">15 秒</option><option value="20">20 秒</option><option value="30">30 秒</option>
+          <option value="5">5 秒</option><option value="10">10 秒</option><option value="15">15 秒</option><option value="30">30 秒</option>
         </select></div>
         <div class="field"><label for="ratio">画幅</label><select id="ratio">
           <option value="9:16">竖屏 9:16</option><option value="16:9">横屏 16:9</option><option value="1:1">方形</option><option value="4:3">4:3</option><option value="3:4">3:4</option>
@@ -217,10 +417,10 @@
 
     <section id="step3" class="card">
       <div class="head"><div><h2>第三步：成片与分发</h2><p class="desc">生成完成后，在这里预览、下载并一键发到多个平台。</p></div><button id="refresh" class="btn ghost small" type="button">刷新任务</button></div>
-      <div id="tasks" class="task-list"><div class="muted">正在加载任务…</div></div>
+      <div id="tasks" class="task-list"><div class="muted" style="color:var(--muted)">还没有生成任务，先去第一步写创意吧。</div></div>
       <div id="videos" style="margin-top:16px"></div>
 
-      <div id="publish-panel" class="card" style="box-shadow:none;background:#fbfcfe;margin-top:16px" hidden>
+      <div id="publish-panel" class="card" style="box-shadow:none;background:rgba(30,58,138,0.12);margin-top:16px" hidden>
         <div class="head" style="margin-bottom:9px"><div><h2 style="font-size:14px">一键分发到自媒体</h2><p class="desc">选平台、写标题，确认后提交。当前为模拟分发，不会真的发布。</p></div></div>
         <div id="channels" class="channels"></div>
         <div class="grid2">
@@ -229,7 +429,7 @@
         </div>
         <div class="field" style="margin-top:10px"><label for="publish-desc">简介（可不填）</label><input id="publish-desc" maxlength="2000"></div>
         <div class="actions"><button id="publish-submit" class="btn primary small" type="button">确认分发</button><button id="add-account" class="btn ghost small" type="button">添加渠道账号</button></div>
-        <p class="muted" style="margin:7px 0 0">发布前请确认内容合规与账号安全。避免高频或异常操作，以免触发平台风控。</p>
+        <p class="muted" style="margin:7px 0 0;color:var(--muted)">发布前请确认内容合规与账号安全。避免高频或异常操作，以免触发平台风控。</p>
         <div id="publish-records" style="margin-top:12px"></div>
       </div>
       <p id="msg3" class="msg" role="status" aria-live="polite"></p>
@@ -239,16 +439,35 @@
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.3-2.8 7.4-7 9-4.2-1.6-7-4.7-7-9V6l7-2.5Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>Ark 密钥只放在服务端，浏览器里没有密钥输入框。正式公网开放前还需要登录安全 hardening、支付与真实接口验收。</span>
     </div>
-    <p class="muted" style="text-align:center;margin-top:18px">AI Video Studio · Stage 1 本地演示</p>
+    <p class="muted" style="text-align:center;margin-top:18px;color:var(--muted)">AI Video Studio · Stage 1 公网演示</p>
   </main>
+
+  <!-- AI 费用确认对话框 -->
+  <div id="ai-confirm-dialog">
+    <div class="dialog">
+      <h3>确认使用 AI 辅助</h3>
+      <p>开启后将调用火山方舟大模型生成提示词，<b id="dialog-cost">¥0.00</b>（预估）。确认后才会产生费用；取消则继续使用免费 Mock 模式。</p>
+      <div class="price-row">
+        <span>预估费用</span>
+        <span class="price-amount" id="dialog-cost-amount">¥0.00</span>
+      </div>
+      <div class="dialog-actions">
+        <button id="ai-cancel" class="btn ghost small" type="button">取消，用免费模式</button>
+        <button id="ai-confirm" class="btn primary small" type="button">确认，使用 AI（¥<span id="dialog-cost-value">0.00</span>）</button>
+      </div>
+    </div>
+  </div>
 
   <script>
   (() => {
     "use strict";
     const $ = (s) => document.querySelector(s);
     const money = new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" });
-    const state = { tenant: "", csrf: "", estimate: null, quote: null, previousPrompt: null,
-      refFile: null, refObjectUrl: null, category: "全部", templates: [], selectedVideo: null };
+    const state = {
+      tenant: "", csrf: "", estimate: null, quote: null, previousPrompt: null,
+      refFile: null, refObjectUrl: null, category: "全部", templates: [], selectedVideo: null,
+      useAI: false,
+    };
 
     function say(id, text, kind = "") { const el = $(id); el.textContent = text || ""; el.className = `msg ${kind}`.trim(); }
     async function api(path, options = {}) {
@@ -309,7 +528,7 @@
     }
     function renderLibrary() {
       const root = $("#library-list"); root.replaceChildren();
-      if (!state.templates.length) { root.innerHTML = '<div class="muted">没有匹配的提示词，换个关键词试试。</div>'; return; }
+      if (!state.templates.length) { root.innerHTML = '<div class="muted" style="color:var(--muted)">没有匹配的提示词，换个关键词试试。</div>'; return; }
       for (const t of state.templates) {
         const box = document.createElement("div"); box.className = "tpl";
         box.innerHTML = `<div class="tpl-top"><h3>${esc(t.title)}</h3><span class="badge">${esc(t.category)} · ${esc(t.source === "builtin" ? "内置" : "我的")} · 用了${t.use_count}次</span></div>
@@ -340,7 +559,7 @@
       try {
         const tasks = await api(`/api/v1/video/tasks?tenant_id=${encodeURIComponent(state.tenant)}&limit=10`);
         const root = $("#tasks"); root.replaceChildren();
-        if (!tasks.length) { root.innerHTML = '<div class="muted">还没有生成任务，先去第一步写创意吧。</div>'; return; }
+        if (!tasks.length) { root.innerHTML = '<div class="muted" style="color:var(--muted)">还没有生成任务，先去第一步写创意吧。</div>'; return; }
         for (const t of tasks) {
           const row = document.createElement("div"); row.className = "task";
           row.innerHTML = `<div class="row"><span class="name">${esc(t.model)} · ${esc(t.task_id)}</span><span class="tag ${t.status === "delivered" ? "ok" : ""}">${esc(t.status)}</span></div>
@@ -354,7 +573,7 @@
       try {
         const data = await api(`/api/v1/videos?tenant_id=${encodeURIComponent(state.tenant)}`);
         const root = $("#videos"); root.replaceChildren();
-        if (!data.items.length) { root.innerHTML = '<div class="muted">成片会显示在这里。</div>'; $("#publish-panel").hidden = true; return; }
+        if (!data.items.length) { root.innerHTML = '<div class="muted" style="color:var(--muted)">成片会显示在这里。</div>'; $("#publish-panel").hidden = true; return; }
         for (const v of data.items) {
           const card = document.createElement("div"); card.className = "video-card";
           card.innerHTML = `<div class="video-meta"><strong>${esc(v.file_name)}</strong>
@@ -388,7 +607,7 @@
           label.innerHTML = `<input type="checkbox" value="${esc(a.platform)}" ${a.status === "disabled" ? "disabled" : ""}> ${esc(names[a.platform] || a.platform)} · ${esc(a.label)}`;
           root.append(label);
         }
-        if (!data.items.length) root.innerHTML = '<span class="muted">还没有渠道账号，点“添加渠道账号”建一个演示账号。</span>';
+        if (!data.items.length) root.innerHTML = '<span class="muted" style="color:var(--muted)">还没有渠道账号，点“添加渠道账号”建一个演示账号。</span>';
       } catch (e) { $("#channels").textContent = e.message; }
     }
 
@@ -407,12 +626,102 @@
     }).catch(() => {});
 
     $("#undo").onclick = () => { if (state.previousPrompt === null) return; $("#prompt").value = state.previousPrompt; $("#prompt-count").textContent = String(state.previousPrompt.length); state.previousPrompt = null; $("#undo").disabled = true; say("msg1", "已恢复你原来的文字。", "info"); };
+
+    // AI 开关与扩写
+    const useAIInput = $("#use-ai");
+    const aiEstimateBox = $("#ai-estimate");
+    const aiEstimateAmount = $("#ai-estimate-amount");
+    useAIInput.onchange = () => {
+      state.useAI = useAIInput.checked;
+      aiEstimateBox.style.display = state.useAI ? "block" : "none";
+      say("msg1", state.useAI ? "已开启 AI 辅助，点击按钮将先看预估费用并确认。" : "已关闭 AI 辅助，使用免费 Mock 模式。", state.useAI ? "info" : "ok");
+    };
+
+    async function estimateAICost() {
+      const raw = $("#prompt").value.trim();
+      if (!raw) return say("msg1", "先写一句话，再估算 AI 费用。", "err");
+      try {
+        const r = await post("/api/v1/prompt/enhance", {
+          raw_prompt: raw, style: "写实电影感",
+          duration: Number($("#duration").value),
+          use_ai: true, consent_token: "estimate-only",
+        });
+        const cost = r.estimated_cost_cny;
+        aiEstimateAmount.textContent = money.format(Number(cost || 0));
+        aiEstimateBox.style.display = "block";
+        useAIInput.checked = true;
+        state.useAI = true;
+        say("msg1", `AI 预估费用 ${money.format(Number(cost || 0))}，点击按钮确认后调用。`, "info");
+      } catch (e) {
+        say("msg1", e.message, "err");
+      }
+    }
+
+    // 确认对话框
+    const dialog = $("#ai-confirm-dialog");
+    const aiConfirmBtn = $("#ai-confirm");
+    const aiCancelBtn = $("#ai-cancel");
+    const dialogCost = $("#dialog-cost");
+    const dialogCostAmount = $("#dialog-cost-amount");
+    const dialogCostValue = $("#dialog-cost-value");
+    let pendingAI = null; // {raw, style, duration, cost}
+
+    function openAIDialog(cost) {
+      dialogCost.textContent = money.format(Number(cost || 0));
+      dialogCostAmount.textContent = money.format(Number(cost || 0));
+      dialogCostValue.textContent = (cost || 0).toFixed(2);
+      dialog.style.display = "flex";
+    }
+    function closeAIDialog() { dialog.style.display = "none"; pendingAI = null; }
+
+    aiCancelBtn.onclick = closeAIDialog;
+    dialog.onclick = (e) => { if (e.target === dialog) closeAIDialog(); };
+
+    aiConfirmBtn.onclick = async () => {
+      if (!pendingAI) return closeAIDialog();
+      closeAIDialog();
+      $("#enhance").disabled = true;
+      try {
+        const r = await post("/api/v1/prompt/enhance", {
+          raw_prompt: pendingAI.raw, style: pendingAI.style,
+          duration: pendingAI.duration,
+          use_ai: true, consent_token: "user-confirmed",
+        });
+        applyPrompt(r.prompt, "AI 扩写");
+        say("msg1", `AI 已扩写（模式：${r.mode}，已确认费用 ¥${(r.estimated_cost_cny || 0).toFixed(2)}）。`, "ok");
+      } catch (e) {
+        say("msg1", e.message, "err");
+      } finally {
+        $("#enhance").disabled = false;
+      }
+    };
+
     $("#enhance").onclick = async () => {
       const raw = $("#prompt").value.trim(); if (!raw) return say("msg1", "先写一句话，再让我帮你扩写。", "err");
-      $("#enhance").disabled = true;
-      try { const r = await post("/api/v1/prompt/enhance", { raw_prompt: raw, style: "写实电影感", duration: Number($("#duration").value) }); applyPrompt(r.prompt, "AI 扩写"); }
-      catch (e) { say("msg1", e.message, "err"); } finally { $("#enhance").disabled = false; }
+      if (!state.useAI) {
+        // 免费 Mock 模式，直接调用
+        $("#enhance").disabled = true;
+        try {
+          const r = await post("/api/v1/prompt/enhance", { raw_prompt: raw, style: "写实电影感", duration: Number($("#duration").value), use_ai: false });
+          applyPrompt(r.prompt, "AI 扩写");
+          say("msg1", `已扩写（${r.mode}，免费 Mock 模式）。`, "ok");
+        } catch (e) { say("msg1", e.message, "err"); } finally { $("#enhance").disabled = false; }
+        return;
+      }
+      // AI 模式：先估算费用，弹窗确认
+      try {
+        const r = await post("/api/v1/prompt/enhance", {
+          raw_prompt: raw, style: "写实电影感",
+          duration: Number($("#duration").value),
+          use_ai: true, consent_token: "estimate-only",
+        });
+        pendingAI = { raw, style: "写实电影感", duration: Number($("#duration").value), cost: r.estimated_cost_cny };
+        openAIDialog(r.estimated_cost_cny);
+      } catch (e) {
+        say("msg1", e.message, "err");
+      }
     };
+
     $("#save-current").onclick = async () => {
       const text = $("#prompt").value.trim(); if (!text) return say("msg1", "先写一段提示词再保存。", "err");
       try { await post("/api/v1/prompt-library", { title: text.slice(0, 24), prompt_text: text, category: "我的词库", tags: [] }); say("msg1", "已存进我的词库。", "ok"); loadLibrary(); }
@@ -438,8 +747,10 @@
       if (state.refFile) fd.append("file", state.refFile, state.refFile.name);
       else if ($("#reference-asset").value) fd.append("asset_id", $("#reference-asset").value);
       else return say("msg1", "先选一个参考视频。", "err");
+      fd.append("use_ai", state.useAI ? "true" : "false");
+      fd.append("consent_token", state.useAI ? "user-confirmed" : "");
       $("#analyze-video").disabled = true;
-      try { const r = await api("/api/v1/prompt/from-video", { method: "POST", body: fd }); applyPrompt(r.prompt, "参考视频分析"); }
+      try { const r = await api("/api/v1/prompt/from-video", { method: "POST", body: fd }); applyPrompt(r.prompt, "参考视频分析"); say("msg1", `分析完成（${r.mode}）${r.cost_confirmed ? "· 已确认 AI 费用" : ""}。`, "ok"); }
       catch (e) { say("msg1", e.message, "err"); } finally { $("#analyze-video").disabled = false; }
     };
     $("#estimate").onclick = async () => {

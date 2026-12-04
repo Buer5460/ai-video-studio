@@ -225,6 +225,7 @@ def test_prompt_assist_rate_limit_is_per_tenant(client, project, prompt_api_toke
 
 def test_real_prompt_adapter_fails_closed(client, project, prompt_api_token, monkeypatch):
     monkeypatch.setenv("PROMPT_TEXT_MODE", "ark")
+    monkeypatch.setenv("PROMPT_TEXT_MODEL", "doubao-seed-2-0-lite")
     response = client.post(
         "/api/v1/prompt/enhance",
         headers=_auth(prompt_api_token),
@@ -249,3 +250,105 @@ def test_video_upload_size_limit_is_checked_before_frame_extraction(
     )
     assert response.status_code == 413
     assert response.json()["detail"]["code"] == "reference_too_large"
+
+
+def test_prompt_enhance_use_ai_rejected_in_mock_mode(
+    client, project, prompt_api_token
+):
+    """Mock 模式下开启 use_ai 应被拒绝，不产生任何真实调用。"""
+    response = client.post(
+        "/api/v1/prompt/enhance",
+        headers=_auth(prompt_api_token),
+        json={
+            "raw_prompt": "山间古寺晨雾",
+            "use_ai": True,
+            "consent_token": "test-consent-123",
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "ai_assist_not_available"
+
+
+def test_prompt_enhance_use_ai_requires_consent(client, project, prompt_api_token, monkeypatch):
+    """Ark 模式下开启 use_ai 但缺少 consent_token 应被拒绝。"""
+    monkeypatch.setenv("PROMPT_TEXT_MODE", "ark")
+    monkeypatch.setenv("PROMPT_TEXT_MODEL", "doubao-seed-2-0-lite")
+    response = client.post(
+        "/api/v1/prompt/enhance",
+        headers=_auth(prompt_api_token),
+        json={"raw_prompt": "山间古寺晨雾", "use_ai": True},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "consent_required"
+
+
+def test_prompt_enhance_mock_ignores_use_ai_flag(client, project, prompt_api_token):
+    """Mock 模式下 use_ai=false 时应正常返回模拟提示词，estimated_cost 为 null。"""
+    response = client.post(
+        "/api/v1/prompt/enhance",
+        headers=_auth(prompt_api_token),
+        json={"raw_prompt": "山间古寺晨雾", "use_ai": False},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "mock"
+    assert body["estimated_cost_cny"] is None
+    assert body["cost_confirmed"] is False
+    assert "主体：" in body["prompt"]
+
+
+def test_ai_assist_cost_estimation_is_conservative():
+    from app.services.prompt_assist import estimate_ai_assist_cost_cny
+    from app.config import Settings
+
+    settings = Settings(
+        database_url="sqlite:///./test.db",
+        ark_mode="mock",
+        ark_base_url="https://ark.cn-beijing.volces.com/api/v3",
+        ark_api_key=None,
+        tos_access_key=None,
+        tos_secret_key=None,
+        tos_bucket=None,
+        tos_region="cn-beijing",
+        tos_endpoint="https://tos-cn-beijing.volces.com",
+        base_cost_per_second_cny=__import__("decimal").Decimal("1.00"),
+        ark_requests_per_second=__import__("decimal").Decimal("1.0"),
+        ark_burst=1,
+        quote_ttl_seconds=600,
+        max_result_size_bytes=300 * 1024 * 1024,
+        prompt_visual_mode="mock",
+        prompt_text_mode="mock",
+        prompt_text_model="doubao-seed-2-0-lite",
+        prompt_visual_model="doubao-seed-1-8-251228",
+        prompt_max_ai_cost_cny=__import__("decimal").Decimal("0.00"),
+        prompt_max_frame_count=5,
+        prompt_requests_per_minute=10,
+        prompt_max_video_bytes=100 * 1024 * 1024,
+        prompt_max_video_seconds=60,
+        app_env="development",
+        session_ttl_seconds=43200,
+        session_cookie_secure=False,
+        publisher_mode="mock",
+        deploy_profile="full",
+        allowed_hosts=(),
+        global_rate_limit_per_minute=600,
+        max_request_body_bytes=115 * 1024 * 1024,
+    )
+
+    text_cost = estimate_ai_assist_cost_cny(
+        raw_prompt="山间古寺晨雾",
+        style="写实电影感",
+        duration=5,
+        is_visual=False,
+        settings=settings,
+    )
+    assert text_cost > 0
+    visual_cost = estimate_ai_assist_cost_cny(
+        raw_prompt="",
+        style=None,
+        duration=None,
+        is_visual=True,
+        frame_count=3,
+        settings=settings,
+    )
+    assert visual_cost > text_cost  # 视觉多模态按帧计算，应更贵

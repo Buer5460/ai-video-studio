@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import base64
 import subprocess
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
 import requests
+from app.config import Settings
 from app.services.quality import QualityCheckError, probe_video
 
 
@@ -86,15 +89,230 @@ class DisabledArkPromptAdapter:
         )
 
 
-def get_text_prompt_enhancer(mode: str) -> PromptTextEnhancer:
+_ARK_TEXT_PRICING = {
+    # (input_price_per_1k_tokens_cny, output_price_per_1k_tokens_cny)
+    "doubao-seed-2-0-lite": (Decimal("0.15"), Decimal("0.90")),
+    "doubao-seed-2-0-turbo": (Decimal("0.75"), Decimal("3.75")),
+    "doubao-seed-2-0-pro": (Decimal("0.80"), Decimal("4.00")),
+    "doubao-seed-2-1-lite": (Decimal("0.20"), Decimal("0.68")),
+    "doubao-seed-2-1-turbo": (Decimal("0.75"), Decimal("3.75")),
+    "doubao-seed-2-1-pro": (Decimal("1.50"), Decimal("7.50")),
+    "doubao-seed-evolving": (Decimal("1.50"), Decimal("7.50")),
+}
+
+
+def _ark_text_price_per_1k(model: str | None) -> tuple[Decimal, Decimal]:
+    return _ARK_TEXT_PRICING.get(model or "doubao-seed-2-0-lite", (Decimal("0.25"), Decimal("1.25")))
+
+
+def estimate_ai_assist_cost_cny(
+    *,
+    raw_prompt: str,
+    style: str | None,
+    duration: int | None,
+    is_visual: bool,
+    frame_count: int = 0,
+    settings: Settings | None = None,
+) -> Decimal:
+    """保守估算一次 AI 辅助调用的费用（人民币元），有意高估以避免意外扣费。
+
+    文本：按输入字符/4 估输入 token，输出固定按 600 token 估。
+    视觉：每张关键帧按约 800 图像 token 估输入，输出固定按 600 token 估。
+    """
+    input_chars = len(raw_prompt or "") + len((style or "") or "")
+    input_tokens_text = max(10, int(input_chars / 4) + 100)
+    output_tokens = 600
+
+    if is_visual:
+        # 视觉模型按每帧图像 token 计输入，文本模型按文本 token 计
+        visual_model = settings.prompt_visual_model if settings else None
+        _, visual_out = _ark_text_price_per_1k(visual_model)
+        frame_tokens = frame_count * 800
+        input_cost = Decimal(frame_tokens + input_tokens_text) / Decimal(1000) * visual_out
+        output_cost = Decimal(output_tokens) / Decimal(1000) * visual_out
+    else:
+        text_model = settings.prompt_text_model if settings else None
+        text_in, text_out = _ark_text_price_per_1k(text_model)
+        input_cost = Decimal(input_tokens_text) / Decimal(1000) * text_in
+        output_cost = Decimal(output_tokens) / Decimal(1000) * text_out
+
+    return (input_cost + output_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+class ArkPromptTextEnhancer:
+    """真实 Ark 文本模型适配器：仅在 PROMPT_TEXT_MODE=ark 且配置了 ARK_API_KEY 时启用。"""
+
+    def __init__(self, settings: Settings, http=requests):
+        self.settings = settings
+        self.http = http
+
+    def _headers(self) -> dict[str, str]:
+        if not self.settings.ark_api_key:
+            raise PromptAssistError(
+                "missing_credentials", "Ark API Key 未配置", status_code=503
+            )
+        return {
+            "Authorization": f"Bearer {self.settings.ark_api_key}",
+            "Content-Type": "application/json",
+        }
+
+    def enhance(self, raw_prompt: str, style: str | None, duration: int | None) -> str:
+        model = self.settings.prompt_text_model or "doubao-seed-2-0-lite"
+        system = (
+            "你是专业的 AI 视频创意提示词工程师。把用户的一句话创意扩写为结构化的视频生成提示词："
+            "包含主体、动作与变化、场景环境、镜头运动、光线与氛围、画面要求六个维度，"
+            "语言简洁专业，不要添加未经授权的人物、品牌或可识别素材。"
+        )
+        user = f"创意：{raw_prompt.strip()}\n风格：{style or '写实电影感'}"
+        if duration:
+            user += f"\n时长：约 {duration} 秒"
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0.7,
+            "max_tokens": 1000,
+        }
+        try:
+            response = self.http.post(
+                f"{self.settings.ark_base_url}/chat/completions",
+                headers=self._headers(),
+                json=payload,
+                timeout=(10, 60),
+            )
+        except requests.Timeout as exc:
+            raise PromptAssistError(
+                "request_timeout", "Ark 文本模型请求超时", status_code=504
+            ) from exc
+        except requests.RequestException as exc:
+            raise PromptAssistError(
+                "network_error", "Ark 文本模型网络错误", status_code=502
+            ) from exc
+        if response.status_code != 200:
+            raise PromptAssistError(
+                "provider_error",
+                f"Ark 文本模型返回 HTTP {response.status_code}",
+                status_code=502,
+            )
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise PromptAssistError(
+                "invalid_provider_response", "Ark 文本模型返回非法 JSON", status_code=502
+            ) from exc
+        choices = body.get("choices") or []
+        if not choices:
+            raise PromptAssistError(
+                "empty_response", "Ark 文本模型未返回内容", status_code=502
+            )
+        content = (choices[0].get("message") or {}).get("content") or ""
+        return content.strip() or raw_prompt
+
+
+class ArkVideoPromptAnalyzer:
+    """真实 Ark 视觉多模态适配器：仅在 PROMPT_VISUAL_MODE=ark 且配置了 ARK_API_KEY 时启用。"""
+
+    def __init__(self, settings: Settings, http=requests):
+        self.settings = settings
+        self.http = http
+
+    def _headers(self) -> dict[str, str]:
+        if not self.settings.ark_api_key:
+            raise PromptAssistError(
+                "missing_credentials", "Ark API Key 未配置", status_code=503
+            )
+        return {
+            "Authorization": f"Bearer {self.settings.ark_api_key}",
+            "Content-Type": "application/json",
+        }
+
+    @staticmethod
+    def _image_to_data_url(path: Path) -> str:
+        data = path.read_bytes()
+        b64 = base64.b64encode(data).decode("ascii")
+        return f"data:image/jpeg;base64,{b64}"
+
+    def analyze(
+        self,
+        frame_paths: list[Path],
+        modify_instruction: str,
+        metadata: dict,
+    ) -> str:
+        model = self.settings.prompt_visual_model or "doubao-seed-1-8-251228"
+        duration = metadata.get("duration_seconds")
+        text = (
+            f"参考视频片长约 {duration:g} 秒，以下是 {len(frame_paths)} 张均匀抽取的关键帧。\n"
+            f"用户修改要求：{modify_instruction.strip() or '保留参考视频的镜头节奏与构图逻辑，替换为用户指定主题'}\n"
+            "请基于这些关键帧，扩写为结构化的视频生成提示词，包含主体、动作与变化、场景环境、"
+            "镜头运动、光线与氛围、画面要求六个维度。不要添加未经授权的人物、品牌或可识别素材。"
+        )
+        content: list[dict] = [{"type": "text", "text": text}]
+        max_frames = min(len(frame_paths), self.settings.prompt_max_frame_count)
+        for path in frame_paths[:max_frames]:
+            content.append(
+                {"type": "image_url", "image_url": {"url": self._image_to_data_url(path)}}
+            )
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": content}],
+            "temperature": 0.7,
+            "max_tokens": 1000,
+        }
+        try:
+            response = self.http.post(
+                f"{self.settings.ark_base_url}/chat/completions",
+                headers=self._headers(),
+                json=payload,
+                timeout=(10, 120),
+            )
+        except requests.Timeout as exc:
+            raise PromptAssistError(
+                "request_timeout", "Ark 视觉模型请求超时", status_code=504
+            ) from exc
+        except requests.RequestException as exc:
+            raise PromptAssistError(
+                "network_error", "Ark 视觉模型网络错误", status_code=502
+            ) from exc
+        if response.status_code != 200:
+            raise PromptAssistError(
+                "provider_error",
+                f"Ark 视觉模型返回 HTTP {response.status_code}",
+                status_code=502,
+            )
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise PromptAssistError(
+                "invalid_provider_response", "Ark 视觉模型返回非法 JSON", status_code=502
+            ) from exc
+        choices = body.get("choices") or []
+        if not choices:
+            raise PromptAssistError(
+                "empty_response", "Ark 视觉模型未返回内容", status_code=502
+            )
+        content_text = (choices[0].get("message") or {}).get("content") or ""
+        return content_text.strip() or modify_instruction or "参考视频分析提示词"
+
+
+def get_text_prompt_enhancer(mode: str, settings: Settings | None = None) -> PromptTextEnhancer:
     if mode == "mock":
         return MockPromptTextEnhancer()
+    if mode == "ark":
+        if settings is None or not settings.ark_api_key:
+            return DisabledArkPromptAdapter()
+        return ArkPromptTextEnhancer(settings)
     return DisabledArkPromptAdapter()
 
 
-def get_video_prompt_analyzer(mode: str) -> VideoPromptAnalyzer:
+def get_video_prompt_analyzer(mode: str, settings: Settings | None = None) -> VideoPromptAnalyzer:
     if mode == "mock":
         return MockVideoPromptAnalyzer()
+    if mode == "ark":
+        if settings is None or not settings.ark_api_key:
+            return DisabledArkPromptAdapter()
+        return ArkVideoPromptAnalyzer(settings)
     return DisabledArkPromptAdapter()
 
 
