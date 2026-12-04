@@ -52,16 +52,23 @@ class Settings:
     session_ttl_seconds: int
     session_cookie_secure: bool
     publisher_mode: str
+    deploy_profile: str
     allowed_hosts: tuple[str, ...]
     global_rate_limit_per_minute: int
     max_request_body_bytes: int
 
     @classmethod
     def from_env(cls) -> "Settings":
+        deploy_profile = os.getenv("DEPLOY_PROFILE", "full").strip().lower()
+        if deploy_profile not in {"full", "public_demo"}:
+            raise ValueError("DEPLOY_PROFILE must be 'full' or 'public_demo'")
+
         mode = os.getenv("ARK_MODE", "mock").strip().lower()
         if mode not in {"mock", "live"}:
             raise ValueError("ARK_MODE must be 'mock' or 'live'")
         api_key = os.getenv("ARK_API_KEY", "").strip() or None
+        if deploy_profile == "public_demo" and mode != "mock":
+            raise ValueError("public_demo profile requires ARK_MODE=mock")
         if mode == "live" and not api_key:
             raise ValueError("ARK_API_KEY is required when ARK_MODE=live")
         tos_access_key = os.getenv("TOS_ACCESS_KEY", "").strip() or None
@@ -86,7 +93,17 @@ class Settings:
         app_env = os.getenv("APP_ENV", "development").strip().lower()
         if app_env not in {"development", "production"}:
             raise ValueError("APP_ENV must be 'development' or 'production'")
-        if app_env == "production" and not database_url.startswith("postgresql"):
+        publisher_mode = os.getenv("PUBLISHER_MODE", "mock").strip().lower()
+        if publisher_mode not in {"mock", "disabled"}:
+            raise ValueError("PUBLISHER_MODE must be 'mock' or 'disabled'")
+        if deploy_profile == "public_demo":
+            if not database_url.startswith("sqlite"):
+                raise ValueError("public_demo profile requires SQLite")
+            if text_mode != "mock" or visual_mode != "mock" or publisher_mode != "mock":
+                raise ValueError(
+                    "public_demo profile requires model and publisher modes to be mock"
+                )
+        elif app_env == "production" and not database_url.startswith("postgresql"):
             raise ValueError("Production mode requires PostgreSQL")
         secure_default = "true" if app_env == "production" else "false"
         cookie_secure_raw = os.getenv("SESSION_COOKIE_SECURE", secure_default).strip().lower()
@@ -95,10 +112,6 @@ class Settings:
         session_cookie_secure = cookie_secure_raw in {"true", "1"}
         if app_env == "production" and not session_cookie_secure:
             raise ValueError("Secure session cookies are mandatory in production")
-
-        publisher_mode = os.getenv("PUBLISHER_MODE", "mock").strip().lower()
-        if publisher_mode not in {"mock", "disabled"}:
-            raise ValueError("PUBLISHER_MODE must be 'mock' or 'disabled'")
 
         raw_hosts = os.getenv("ALLOWED_HOSTS", "").strip()
         allowed_hosts = tuple(
@@ -144,6 +157,7 @@ class Settings:
             session_ttl_seconds=_int_env("SESSION_TTL_SECONDS", 43200),
             session_cookie_secure=session_cookie_secure,
             publisher_mode=publisher_mode,
+            deploy_profile=deploy_profile,
             allowed_hosts=allowed_hosts,
             global_rate_limit_per_minute=_int_env(
                 "GLOBAL_RATE_LIMIT_PER_MINUTE", 600
