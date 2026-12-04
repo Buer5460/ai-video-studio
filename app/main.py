@@ -109,33 +109,77 @@ app.state.provider_factory = None
 app.state.ark_provider = None
 app.state.prompt_rate_limiter = None
 app.state.login_rate_limiter = None
+app.state.global_rate_limiter = None
 
 
 @app.middleware("http")
-async def prompt_upload_body_limit(request, call_next):
-    if request.url.path == "/api/v1/prompt/from-video":
-        raw_length = request.headers.get("content-length")
-        if raw_length:
-            try:
-                body_length = int(raw_length)
-            except ValueError:
-                return JSONResponse(
-                    status_code=400,
-                    content={"detail": {"code": "invalid_content_length"}},
-                )
-            # Allow multipart boundaries/fields on top of the configured video limit.
-            maximum = get_settings().prompt_max_video_bytes + 1024 * 1024
-            if body_length > maximum:
-                return JSONResponse(
-                    status_code=413,
-                    content={
-                        "detail": {
-                            "code": "request_body_too_large",
-                            "message": "Reference upload exceeds the configured request limit",
-                        }
-                    },
-                )
-    return await call_next(request)
+async def public_safety_middleware(request, call_next):
+    settings = get_settings()
+
+    # 1) Host allowlist: prevents Host-header forgery behind a reverse proxy.
+    if settings.app_env == "production" and settings.allowed_hosts:
+        host = (request.headers.get("host") or "").split(":", 1)[0].lower()
+        if host not in settings.allowed_hosts:
+            return JSONResponse(
+                status_code=400,
+                content={"detail": {"code": "invalid_host"}},
+            )
+
+    # 2) Request body size limit for every endpoint (multipart overhead included).
+    raw_length = request.headers.get("content-length")
+    if raw_length:
+        try:
+            body_length = int(raw_length)
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"detail": {"code": "invalid_content_length"}},
+            )
+        maximum = settings.max_request_body_bytes
+        if request.url.path == "/api/v1/prompt/from-video":
+            maximum = min(maximum, settings.prompt_max_video_bytes + 1024 * 1024)
+        if body_length > maximum:
+            return JSONResponse(
+                status_code=413,
+                content={
+                    "detail": {
+                        "code": "request_body_too_large",
+                        "message": "Upload exceeds the configured size limit",
+                    }
+                },
+            )
+
+    # 3) Coarse per-IP rate limit (in-process; use Redis for multi-worker).
+    if request.url.path != "/health":
+        if app.state.global_rate_limiter is None:
+            app.state.global_rate_limiter = PromptRateLimiter(
+                settings.global_rate_limit_per_minute
+            )
+        remote = request.client.host if request.client else "unknown"
+        allowed, retry_after = app.state.global_rate_limiter.consume(f"ip:{remote}")
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "detail": {
+                        "code": "too_many_requests",
+                        "message": "请求过于频繁，请稍后再试",
+                    }
+                },
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    response = await call_next(request)
+
+    # 4) Security headers for all responses.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if settings.app_env == "production":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    return response
 
 
 @app.get("/", include_in_schema=False)

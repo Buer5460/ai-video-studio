@@ -52,6 +52,7 @@ def client(tmp_path, monkeypatch):
     app.state.test_session_factory = TestingSession
     app.state.prompt_rate_limiter = None
     app.state.login_rate_limiter = None
+    app.state.global_rate_limiter = None
     app.state.ark_provider = None
     app.state.provider_factory = None
     app.dependency_overrides[get_db] = override_db
@@ -73,6 +74,7 @@ def client(tmp_path, monkeypatch):
     app.state.test_session_factory = None
     app.state.prompt_rate_limiter = None
     app.state.login_rate_limiter = None
+    app.state.global_rate_limiter = None
     app.state.ark_provider = None
     test_engine.dispose()
 

@@ -1,0 +1,62 @@
+services:
+  web:
+    build: .
+    image: ai-video-studio:stage1
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./storage:/app/storage
+      - ./backups:/app/backups
+    networks:
+      - avstudio
+    # Only expose to the local reverse proxy. Public access goes through nginx.
+    expose:
+      - "8000"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ai_video_studio}
+      POSTGRES_USER: ${POSTGRES_USER:-avstudio}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-avstudio} -d ${POSTGRES_DB:-ai_video_studio}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - avstudio
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./deploy/nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - web
+    networks:
+      - avstudio
+
+secrets:
+  postgres_password:
+    file: ./deploy/secrets/postgres_password.txt
+
+volumes:
+  pgdata:
+
+networks:
+  avstudio:
+    driver: bridge

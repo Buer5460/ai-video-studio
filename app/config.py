@@ -52,6 +52,9 @@ class Settings:
     session_ttl_seconds: int
     session_cookie_secure: bool
     publisher_mode: str
+    allowed_hosts: tuple[str, ...]
+    global_rate_limit_per_minute: int
+    max_request_body_bytes: int
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -97,6 +100,13 @@ class Settings:
         if publisher_mode not in {"mock", "disabled"}:
             raise ValueError("PUBLISHER_MODE must be 'mock' or 'disabled'")
 
+        raw_hosts = os.getenv("ALLOWED_HOSTS", "").strip()
+        allowed_hosts = tuple(
+            host.strip() for host in raw_hosts.split(",") if host.strip()
+        )
+        if app_env == "production" and not allowed_hosts:
+            raise ValueError("ALLOWED_HOSTS is required in production")
+
         return cls(
             database_url=database_url,
             ark_mode=mode,
@@ -134,6 +144,13 @@ class Settings:
             session_ttl_seconds=_int_env("SESSION_TTL_SECONDS", 43200),
             session_cookie_secure=session_cookie_secure,
             publisher_mode=publisher_mode,
+            allowed_hosts=allowed_hosts,
+            global_rate_limit_per_minute=_int_env(
+                "GLOBAL_RATE_LIMIT_PER_MINUTE", 600
+            ),
+            max_request_body_bytes=_int_env(
+                "MAX_REQUEST_BODY_BYTES", 115 * 1024 * 1024
+            ),
         )
 
 
