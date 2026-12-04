@@ -111,10 +111,10 @@ class Settings:
         if deploy_profile == "public_demo":
             if not database_url.startswith("sqlite"):
                 raise ValueError("public_demo profile requires SQLite")
-            if text_mode != "mock" or visual_mode != "mock" or publisher_mode != "mock":
-                raise ValueError(
-                    "public_demo profile requires model and publisher modes to be mock"
-                )
+            # Prompt 辅助按请求 opt-in 且需费用确认，允许在演示环境使用真实模型；
+            # 但真实视频生成（ARK_MODE）与分发（PUBLISHER_MODE）必须保持 mock。
+            if publisher_mode != "mock":
+                raise ValueError("public_demo profile requires PUBLISHER_MODE=mock")
         elif app_env == "production" and not database_url.startswith("postgresql"):
             raise ValueError("Production mode requires PostgreSQL")
         secure_default = "true" if app_env == "production" else "false"
