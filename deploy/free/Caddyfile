@@ -1,0 +1,25 @@
+# Caddy automatically obtains and renews Let's Encrypt certificates for {$DOMAIN}.
+# Ports 80 and 443 must be reachable from the internet, and DNS must point to this host.
+{$DOMAIN} {
+    encode zstd gzip
+
+    # Uploads up to 110 MB (matches application validation).
+    request_body {
+        max_size 110MB
+    }
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options SAMEORIGIN
+        Referrer-Policy no-referrer
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+
+    reverse_proxy web:8000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        flush_interval -1
+    }
+}

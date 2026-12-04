@@ -2,6 +2,8 @@
 .env.*
 !.env.example
 !.env.production.example
+!.env.free.example
+.env.free
 *.db
 *.sqlite*
 __pycache__/

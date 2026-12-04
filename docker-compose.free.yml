@@ -1,0 +1,89 @@
+# Free-tier deployment: Oracle Always Free ARM VM + DuckDNS + Caddy auto-HTTPS.
+# Usage: docker compose -f docker-compose.free.yml --env-file .env.free up -d --build
+
+services:
+  web:
+    build: .
+    image: ai-video-studio:stage1
+    restart: unless-stopped
+    env_file:
+      - .env.free
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./storage:/app/storage
+      - ./backups:/app/backups
+    networks:
+      - avstudio
+    expose:
+      - "8000"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ai_video_studio}
+      POSTGRES_USER: ${POSTGRES_USER:-avstudio}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-avstudio} -d ${POSTGRES_DB:-ai_video_studio}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - avstudio
+
+  # Open-source reverse proxy with automatic HTTPS via Let's Encrypt.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/free/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    networks:
+      - avstudio
+
+  # Optional: keep DuckDNS hostname in sync with a changing public IP.
+  duckdns:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    env_file:
+      - .env.free
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          /scripts/update_duckdns.sh || true
+          sleep 300
+        done
+    volumes:
+      - ./deploy/free/update_duckdns.sh:/scripts/update_duckdns.sh:ro
+    networks:
+      - avstudio
+
+secrets:
+  postgres_password:
+    file: ./deploy/secrets/postgres_password.txt
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  avstudio:
+    driver: bridge
