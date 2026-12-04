@@ -67,8 +67,10 @@
       .shell {
         flex-direction: row;
         width: min(92vw, 1024px);
-        height: min(88vh, 640px);
-        overflow: hidden;
+        /* 高度由内容撑开，禁止固定高度 + overflow:hidden 造成卡片被裁剪 */
+        max-height: none;
+        overflow: visible;
+        align-items: stretch;
       }
     }
 
@@ -79,7 +81,6 @@
       padding: 40px;
       background: linear-gradient(135deg, rgba(7, 20, 38, 0.9) 0%, rgba(15, 23, 42, 0.7) 100%);
       border-right: 1px solid var(--line);
-      display: flex;
       flex-direction: column;
       justify-content: center;
     }
@@ -125,7 +126,7 @@
     }
 
     @media (min-width: 768px) {
-      .right { width: 430px; padding: 40px; }
+      .right { width: 430px; padding: 32px 40px; align-items: flex-start; }
     }
 
     .card {
