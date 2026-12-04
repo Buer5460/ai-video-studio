@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from app.main import app
-from app.models import CreditTransaction, Tenant, UsageLedger, VideoTask
+from app.models import CreditTransaction, Project, Tenant, UsageLedger, VideoTask
 from app.providers.ark import ProviderError
 from app.providers.base import CancelResult, ProviderTask
 from app.services.billing import refund_settled_task, settle_task
@@ -108,20 +108,20 @@ def test_quote_confirmation_freezes_and_reconciled_settlement_refund(client, pro
         db.close()
 
 
-def test_insufficient_credit_blocks_provider_and_keeps_quote_unfrozen(client):
-    client.post(
-        "/api/v1/projects",
-        json={
-            "tenant_id": "tenant-empty",
-            "project_id": "project-empty",
-            "name": "No credits",
-        },
-    )
+def test_insufficient_credit_blocks_provider_and_keeps_quote_unfrozen(client, project):
+    db = app.state.test_session_factory()
+    try:
+        tenant = db.get(Tenant, "tenant-test")
+        tenant.available_credit_cny = Decimal("0")
+        db.add(Project(id="project-empty", tenant_id="tenant-test", name="No credits"))
+        db.commit()
+    finally:
+        db.close()
     quote = client.post(
         "/api/v1/video/tasks",
         headers={"Idempotency-Key": "idem-empty-credit-01"},
         json={
-            "tenant_id": "tenant-empty",
+            "tenant_id": "tenant-test",
             "project_id": "project-empty",
             "prompt": "Test",
             "duration": 5,
@@ -138,7 +138,7 @@ def test_insufficient_credit_blocks_provider_and_keeps_quote_unfrozen(client):
     response = client.post(
         f"/api/v1/video/tasks/{quote['task_id']}/confirm",
         json={
-            "tenant_id": "tenant-empty",
+            "tenant_id": "tenant-test",
             "quote_id": quote["quote_id"],
             "accepted_cost_cny": quote["customer_price_cny"],
         },
@@ -151,7 +151,7 @@ def test_insufficient_credit_blocks_provider_and_keeps_quote_unfrozen(client):
     db = app.state.test_session_factory()
     try:
         task = db.get(VideoTask, quote["task_id"])
-        tenant = db.get(Tenant, "tenant-empty")
+        tenant = db.get(Tenant, "tenant-test")
         assert task.status == "awaiting_confirmation"
         assert task.billing_status == "quoted"
         assert tenant.available_credit_cny == Decimal("0.0000")

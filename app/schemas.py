@@ -181,3 +181,75 @@ class ConfirmTask(BaseModel):
         if not value.is_finite():
             raise ValueError("accepted_cost_cny must be finite")
         return value
+
+
+class PromptTemplateCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    prompt_text: str = Field(min_length=1, max_length=10000)
+    category: str = Field(default="我的词库", max_length=60)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+
+
+class PromptInteractionRequest(BaseModel):
+    action: str = Field(pattern=r"^(use|favorite|unfavorite)$")
+
+
+class PublisherAccountCreate(BaseModel):
+    platform: str = Field(min_length=1, max_length=32)
+    label: str = Field(min_length=1, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+    status: str = Field(default="active", pattern=r"^(active|disabled)$")
+
+    @field_validator("platform")
+    @classmethod
+    def supported_platform(cls, value: str) -> str:
+        from app.publishing.base import SUPPORTED_PLATFORMS
+
+        if value not in SUPPORTED_PLATFORMS:
+            raise ValueError("platform is not supported in this deployment")
+        return value
+
+
+class DistributionCreate(BaseModel):
+    project_id: str = Field(min_length=1, max_length=64)
+    video_output_id: str = Field(min_length=1, max_length=64)
+    platforms: list[str] = Field(min_length=1, max_length=4)
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    hashtags: list[str] = Field(default_factory=list, max_length=10)
+
+    @field_validator("platforms")
+    @classmethod
+    def unique_platforms(cls, value: list[str]) -> list[str]:
+        from app.publishing.base import SUPPORTED_PLATFORMS
+
+        if len(set(value)) != len(value):
+            raise ValueError("platforms must not contain duplicates")
+        for item in value:
+            if item not in SUPPORTED_PLATFORMS:
+                raise ValueError("platform is not supported in this deployment")
+        return value
+
+    @field_validator("project_id")
+    @classmethod
+    def safe_project(cls, value: str) -> str:
+        return validate_identifier(value)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=12, max_length=256)
+    tenant_id: str = Field(min_length=1, max_length=64)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized or normalized.startswith("@") or normalized.endswith("@"):
+            raise ValueError("email is invalid")
+        return normalized
+
+    @field_validator("tenant_id")
+    @classmethod
+    def safe_tenant(cls, value: str) -> str:
+        return validate_identifier(value)

@@ -115,7 +115,7 @@ def test_project_budget_blocks_task_creation(client):
     client.post(
         "/api/v1/projects",
         json={
-            "tenant_id": "tenant-limited",
+            "tenant_id": "tenant-test",
             "project_id": "project-limited",
             "name": "Limited",
             "budget_limit_cny": "4.00",
@@ -126,7 +126,6 @@ def test_project_budget_blocks_task_creation(client):
         headers={"Idempotency-Key": "idem-test-0004"},
         json={
             **task_payload(),
-            "tenant_id": "tenant-limited",
             "project_id": "project-limited",
         },
     )

@@ -2,27 +2,45 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from decimal import Decimal
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import secrets
 import tempfile
 import uuid
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.auth import TenantAuthContext, require_scope, require_tenant_api_key
+from app.auth import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    TenantAuthContext,
+    UserContext,
+    hash_api_key,
+    optional_user_session,
+    require_prompt_auth,
+    require_scope,
+    require_tenant_api_key,
+    require_user_session,
+)
 from app.db import Base, engine, get_db
 from app.models import (
     BudgetPolicy,
     CompositionTask,
     CompositionTaskEvent,
+    AuthSession,
+    DistributionTask,
     Project,
+    PublisherAccount,
     TaskEvent,
     Tenant,
+    TenantMember,
+    User,
     VideoOutput,
     VideoTask,
 )
@@ -35,7 +53,12 @@ from app.schemas import (
     CompositionCreate,
     CompositionTaskView,
     CostEstimate,
+    LoginRequest,
+    DistributionCreate,
+    PromptInteractionRequest,
+    PromptTemplateCreate,
     ProjectCreate,
+    PublisherAccountCreate,
     PromptAssistResponse,
     PromptEnhanceRequest,
     VideoTaskCreate,
@@ -54,6 +77,7 @@ from app.services.prompt_assist import (
     save_uploaded_reference,
 )
 from app.services.prompt_rate_limit import PromptRateLimiter
+from app.security.passwords import verify_password
 from app.services.tasks import (
     TaskServiceError,
     cancel_video_task,
@@ -84,6 +108,7 @@ app.state.engine = engine
 app.state.provider_factory = None
 app.state.ark_provider = None
 app.state.prompt_rate_limiter = None
+app.state.login_rate_limiter = None
 
 
 @app.middleware("http")
@@ -114,9 +139,144 @@ async def prompt_upload_body_limit(request, call_next):
 
 
 @app.get("/", include_in_schema=False)
-def workbench_page():
+def workbench_page(auth: UserContext | None = Depends(optional_user_session)):
+    if auth is None:
+        return RedirectResponse("/login", status_code=303)
     return FileResponse(Path(__file__).parent.parent / "web" / "index.html")
 
+
+@app.get("/login", include_in_schema=False)
+def login_page():
+    return FileResponse(Path(__file__).parent.parent / "web" / "login.html")
+
+
+@app.post("/api/v1/auth/session")
+def create_auth_session(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    if app.state.login_rate_limiter is None:
+        app.state.login_rate_limiter = PromptRateLimiter(max_requests=5)
+    remote = request.client.host if request.client else "unknown"
+    allowed, retry_after = app.state.login_rate_limiter.consume(f"login:{remote}")
+    if not allowed:
+        raise HTTPException(
+            429,
+            detail={"code": "login_rate_limited", "message": "Too many login attempts"},
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    user = db.scalar(select(User).where(User.email == payload.email))
+    member = (
+        db.get(TenantMember, (payload.tenant_id, user.id))
+        if user
+        else None
+    )
+    if (
+        not user
+        or user.status != "active"
+        or not member
+        or member.status != "active"
+        or not verify_password(payload.password, user.password_hash)
+    ):
+        raise HTTPException(
+            401,
+            detail={"code": "invalid_credentials", "message": "Email or password is incorrect"},
+        )
+
+    now = datetime.now(timezone.utc)
+    session_token = secrets.token_urlsafe(32)
+    csrf_token = secrets.token_urlsafe(32)
+    session = AuthSession(
+        id=f"session_{uuid.uuid4().hex}",
+        session_hash=hash_api_key(session_token),
+        csrf_token_hash=hash_api_key(csrf_token),
+        user_id=user.id,
+        tenant_id=member.tenant_id,
+        expires_at=now + timedelta(seconds=settings.session_ttl_seconds),
+    )
+    db.add(session)
+    db.commit()
+    response.set_cookie(
+        SESSION_COOKIE,
+        session_token,
+        max_age=settings.session_ttl_seconds,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    response.set_cookie(
+        CSRF_COOKIE,
+        csrf_token,
+        max_age=settings.session_ttl_seconds,
+        httponly=False,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "user_id": user.id,
+        "email": user.email,
+        "tenant_id": member.tenant_id,
+        "role": member.role,
+        "csrf_token": csrf_token,
+    }
+
+
+@app.get("/api/v1/auth/me")
+def get_current_session(
+    request: Request,
+    auth: UserContext = Depends(require_user_session),
+):
+    return {
+        "user_id": auth.user_id,
+        "email": auth.email,
+        "tenant_id": auth.tenant_id,
+        "role": auth.role,
+        "csrf_token": request.cookies.get(CSRF_COOKIE, ""),
+    }
+
+
+@app.delete("/api/v1/auth/session")
+def delete_auth_session(
+    request: Request,
+    response: Response,
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    token = request.cookies.get(SESSION_COOKIE, "")
+    session = db.scalar(
+        select(AuthSession).where(
+            AuthSession.session_hash == hash_api_key(token),
+            AuthSession.user_id == auth.user_id,
+            AuthSession.tenant_id == auth.tenant_id,
+            AuthSession.revoked_at.is_(None),
+        )
+    )
+    if session:
+        session.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+    )
+    response.delete_cookie(
+        CSRF_COOKIE,
+        path="/",
+        httponly=False,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+    )
+    return {"ok": True}
 
 def _provider(settings: Settings):
     factory = app.state.provider_factory
@@ -191,18 +351,32 @@ def _raise_service_error(exc: TaskServiceError):
     )
 
 
+def _require_same_tenant(auth: UserContext, requested_tenant_id: str) -> None:
+    if auth.tenant_id != requested_tenant_id:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "tenant_access_denied",
+                "message": "Authenticated user cannot access another tenant",
+            },
+        )
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "provider_mode": get_settings().ark_mode}
 
 
 @app.post("/api/v1/projects", status_code=201)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
+def create_project(
+    payload: ProjectCreate,
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    _require_same_tenant(auth, payload.tenant_id)
     tenant = db.get(Tenant, payload.tenant_id)
     if not tenant:
-        tenant = Tenant(id=payload.tenant_id, name=payload.tenant_id)
-        db.add(tenant)
-        db.flush()
+        raise HTTPException(404, "Tenant not found for authenticated user")
     existing = db.get(Project, payload.project_id)
     if existing:
         if existing.tenant_id != payload.tenant_id:
@@ -262,8 +436,10 @@ def create_composition(
         max_length=128,
         pattern=r"^[A-Za-z0-9._:-]{8,128}$",
     ),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
 ):
+    _require_same_tenant(auth, payload.tenant_id)
     project = db.scalar(
         select(Project).where(
             Project.id == payload.project_id,
@@ -349,8 +525,10 @@ def create_composition(
 def validate_composition(
     task_id: str,
     tenant_id: str = Query(min_length=1, max_length=64),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
 ):
+    _require_same_tenant(auth, tenant_id)
     task = db.scalar(
         select(CompositionTask).where(
             CompositionTask.id == task_id,
@@ -400,8 +578,10 @@ def validate_composition(
 def get_composition(
     task_id: str,
     tenant_id: str = Query(min_length=1, max_length=64),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
 ):
+    _require_same_tenant(auth, tenant_id)
     task = db.scalar(
         select(CompositionTask).where(
             CompositionTask.id == task_id,
@@ -414,7 +594,12 @@ def get_composition(
 
 
 @app.get("/api/v1/budget-policy/{tenant_id}", response_model=BudgetPolicyView)
-def get_budget_policy(tenant_id: str, db: Session = Depends(get_db)):
+def get_budget_policy(
+    tenant_id: str,
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    _require_same_tenant(auth, tenant_id)
     try:
         validate_identifier(tenant_id)
     except ValueError as exc:
@@ -428,8 +613,10 @@ def get_budget_policy(tenant_id: str, db: Session = Depends(get_db)):
 def set_budget_policy(
     tenant_id: str,
     payload: BudgetPolicyUpdate,
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
 ):
+    _require_same_tenant(auth, tenant_id)
     try:
         validate_identifier(tenant_id)
     except ValueError as exc:
@@ -452,9 +639,11 @@ def set_budget_policy(
 @app.post("/api/v1/video/estimate-cost", response_model=CostEstimate)
 def estimate_video_cost(
     payload: VideoTaskCreate,
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    _require_same_tenant(auth, payload.tenant_id)
     project = db.scalar(
         select(Project).where(
             Project.id == payload.project_id,
@@ -486,9 +675,11 @@ def create_video_task(
         max_length=128,
         pattern=r"^[A-Za-z0-9._:-]{8,128}$",
     ),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    _require_same_tenant(auth, payload.tenant_id)
     try:
         task, replay = create_quoted_task(db, payload, idempotency_key, settings)
     except TaskServiceError as exc:
@@ -500,9 +691,11 @@ def create_video_task(
 def confirm_video_task(
     task_id: str,
     payload: ConfirmTask,
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    _require_same_tenant(auth, payload.tenant_id)
     def live_storage_preflight():
         privacy = TosService(settings).inspect_bucket_access()
         if not privacy["private_verified"]:
@@ -530,8 +723,10 @@ def confirm_video_task(
 def get_video_task(
     task_id: str,
     tenant_id: str = Query(min_length=1, max_length=64),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
 ):
+    _require_same_tenant(auth, tenant_id)
     task = db.scalar(
         select(VideoTask).where(
             VideoTask.id == task_id,
@@ -547,9 +742,11 @@ def get_video_task(
 def cancel_clip_task(
     task_id: str,
     tenant_id: str = Query(min_length=1, max_length=64),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    _require_same_tenant(auth, tenant_id)
     try:
         task = cancel_video_task(
             db,
@@ -567,8 +764,10 @@ def cancel_clip_task(
 def list_video_tasks(
     tenant_id: str = Query(min_length=1, max_length=64),
     limit: int = Query(default=20, ge=1, le=100),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
 ):
+    _require_same_tenant(auth, tenant_id)
     tasks = db.scalars(
         select(VideoTask)
         .where(VideoTask.tenant_id == tenant_id)
@@ -579,7 +778,12 @@ def list_video_tasks(
 
 
 @app.get("/api/v1/billing/accounts/{tenant_id}")
-def get_billing_account(tenant_id: str, db: Session = Depends(get_db)):
+def get_billing_account(
+    tenant_id: str,
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    _require_same_tenant(auth, tenant_id)
     try:
         validate_identifier(tenant_id)
     except ValueError as exc:
@@ -795,9 +999,11 @@ def prompt_from_video(
 def sync_video_task(
     task_id: str,
     tenant_id: str = Query(min_length=1, max_length=64),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    _require_same_tenant(auth, tenant_id)
     task = db.scalar(
         select(VideoTask).where(
             VideoTask.id == task_id,
@@ -923,9 +1129,11 @@ def sync_video_task(
 def get_video_download_url(
     video_id: str,
     tenant_id: str = Query(min_length=1, max_length=64),
+    auth: UserContext = Depends(require_user_session),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    _require_same_tenant(auth, tenant_id)
     video = db.scalar(
         select(VideoOutput).where(
             VideoOutput.id == video_id,
@@ -942,3 +1150,296 @@ def get_video_download_url(
     except Exception as exc:
         raise HTTPException(502, "Could not create controlled download URL") from exc
     return {"url": signed_url, "expires_in_seconds": 900}
+
+
+@app.get("/api/v1/videos")
+def list_videos(
+    tenant_id: str = Query(min_length=1, max_length=64),
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    _require_same_tenant(auth, tenant_id)
+    outputs = db.scalars(
+        select(VideoOutput)
+        .where(VideoOutput.tenant_id == tenant_id)
+        .order_by(VideoOutput.created_at.desc())
+        .limit(100)
+    ).all()
+    return {
+        "items": [
+            {
+                "video_id": item.id,
+                "task_id": item.task_id,
+                "file_name": item.file_name,
+                "size_bytes": item.size_bytes,
+                "duration_seconds": (
+                    str(item.duration_seconds) if item.duration_seconds is not None else None
+                ),
+                "width": item.width,
+                "height": item.height,
+                "created_at": item.created_at.isoformat(),
+            }
+            for item in outputs
+        ]
+    }
+
+
+# ── 视频提示词库 ──────────────────────────────────────────────────────────
+
+
+@app.get("/api/v1/prompt-library/categories")
+def prompt_library_categories(
+    auth: UserContext = Depends(require_user_session),
+):
+    from app.services.prompt_library import CATEGORIES
+
+    return {"categories": ["全部", *CATEGORIES]}
+
+
+@app.get("/api/v1/prompt-library")
+def list_prompt_library(
+    category: str | None = Query(default=None, max_length=60),
+    keyword: str | None = Query(default=None, max_length=120),
+    scope: str = Query(default="all", pattern=r"^(all|mine)$"),
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    from app.services.prompt_library import list_templates
+
+    return {
+        "items": list_templates(db, auth.tenant_id, category, keyword, scope),
+        "tenant_id": auth.tenant_id,
+    }
+
+
+@app.post("/api/v1/prompt-library", status_code=201)
+def create_prompt_template(
+    payload: "PromptTemplateCreate",
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    from app.services.prompt_library import create_personal_template
+
+    return create_personal_template(
+        db,
+        auth.tenant_id,
+        auth.user_id,
+        payload.title,
+        payload.prompt_text,
+        payload.category,
+        [tag.strip() for tag in payload.tags if tag.strip()],
+    )
+
+
+@app.post("/api/v1/prompt-library/{template_id}/interact")
+def interact_prompt_template(
+    template_id: str,
+    payload: "PromptInteractionRequest",
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    from app.services.prompt_library import record_interaction
+
+    try:
+        return record_interaction(
+            db,
+            auth.tenant_id,
+            auth.user_id,
+            template_id,
+            payload.action,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, "Template not found") from exc
+
+
+# ── 自媒体渠道账号与一键分发 ──────────────────────────────────────────────
+
+
+@app.get("/api/v1/publisher-accounts")
+def list_publisher_accounts(
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    accounts = db.scalars(
+        select(PublisherAccount)
+        .where(PublisherAccount.tenant_id == auth.tenant_id)
+        .order_by(PublisherAccount.created_at)
+    ).all()
+    return {
+        "items": [
+            {
+                "account_id": account.id,
+                "platform": account.platform,
+                "label": account.label,
+                "status": account.status,
+                "credential_status": account.credential_status,
+                "note": account.note,
+            }
+            for account in accounts
+        ]
+    }
+
+
+@app.post("/api/v1/publisher-accounts", status_code=201)
+def create_publisher_account(
+    payload: "PublisherAccountCreate",
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    duplicate = db.scalar(
+        select(PublisherAccount).where(
+            PublisherAccount.tenant_id == auth.tenant_id,
+            PublisherAccount.platform == payload.platform,
+            PublisherAccount.label == payload.label,
+        )
+    )
+    if duplicate:
+        raise HTTPException(409, "Publisher account already exists")
+    account = PublisherAccount(
+        id=f"account_{uuid.uuid4().hex}",
+        tenant_id=auth.tenant_id,
+        platform=payload.platform,
+        label=payload.label,
+        status=payload.status,
+        credential_status="mock_only",
+        note=payload.note,
+        created_by=auth.user_id,
+    )
+    db.add(account)
+    db.commit()
+    db.refresh(account)
+    return {
+        "account_id": account.id,
+        "platform": account.platform,
+        "label": account.label,
+        "status": account.status,
+        "credential_status": account.credential_status,
+        "note": account.note,
+    }
+
+
+@app.post("/api/v1/distributions", status_code=201)
+def create_distribution(
+    payload: "DistributionCreate",
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    project = db.scalar(
+        select(Project).where(
+            Project.id == payload.project_id,
+            Project.tenant_id == auth.tenant_id,
+        )
+    )
+    video = db.scalar(
+        select(VideoOutput).where(
+            VideoOutput.id == payload.video_output_id,
+            VideoOutput.tenant_id == auth.tenant_id,
+            VideoOutput.project_id == payload.project_id,
+        )
+    )
+    if not project or not video:
+        raise HTTPException(404, "Project or video output not found for this tenant")
+
+    active_accounts = {
+        account.platform: account
+        for account in db.scalars(
+            select(PublisherAccount).where(
+                PublisherAccount.tenant_id == auth.tenant_id,
+                PublisherAccount.status == "active",
+            )
+        ).all()
+    }
+    missing = [platform for platform in payload.platforms if platform not in active_accounts]
+    if missing:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "publisher_account_required",
+                "message": "请先在渠道账号中配置并启用这些平台",
+                "platforms": missing,
+            },
+        )
+
+    task = DistributionTask(
+        id=f"dist_{uuid.uuid4().hex}",
+        tenant_id=auth.tenant_id,
+        project_id=project.id,
+        video_output_id=video.id,
+        platforms=list(payload.platforms),
+        title=payload.title,
+        description=payload.description,
+        hashtags=[tag.strip() for tag in payload.hashtags if tag.strip()],
+        status="distributing",
+        created_by=auth.user_id,
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+
+    from app.publishing import get_publisher
+    from app.publishing.base import PublishRequest
+
+    publisher = get_publisher(settings.publisher_mode)
+    results = {}
+    for platform in payload.platforms:
+        result = publisher.publish(
+            PublishRequest(
+                platform=platform,
+                title=payload.title,
+                description=payload.description or "",
+                hashtags=tuple(payload.hashtags),
+                video_ref=video.tos_key,
+            )
+        )
+        results[platform] = {
+            "status": result.status,
+            "external_id": result.external_id,
+            "message": result.message,
+        }
+    task.results = results
+    task.status = (
+        "succeeded"
+        if all(item["status"] == "succeeded" for item in results.values())
+        else "failed"
+    )
+    db.commit()
+    db.refresh(task)
+    return {
+        "task_id": task.id,
+        "status": task.status,
+        "mode": settings.publisher_mode,
+        "results": results,
+        "notice": "模拟分发：未连接真实平台账号，未产生外部发布。",
+    }
+
+
+@app.get("/api/v1/distributions")
+def list_distributions(
+    video_output_id: str | None = Query(default=None, max_length=64),
+    auth: UserContext = Depends(require_user_session),
+    db: Session = Depends(get_db),
+):
+    statement = select(DistributionTask).where(
+        DistributionTask.tenant_id == auth.tenant_id
+    )
+    if video_output_id:
+        statement = statement.where(
+            DistributionTask.video_output_id == video_output_id
+        )
+    tasks = db.scalars(statement.order_by(DistributionTask.created_at.desc()).limit(100)).all()
+    return {
+        "items": [
+            {
+                "task_id": task.id,
+                "video_output_id": task.video_output_id,
+                "platforms": task.platforms,
+                "title": task.title,
+                "status": task.status,
+                "results": task.results,
+                "error_message": task.error_message,
+                "created_at": task.created_at.isoformat(),
+            }
+            for task in tasks
+        ]
+    }

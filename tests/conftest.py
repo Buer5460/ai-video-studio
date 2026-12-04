@@ -7,7 +7,8 @@ from sqlalchemy.orm import sessionmaker
 from app.db import Base, get_db
 from app.auth import hash_api_key
 from app.main import app
-from app.models import Tenant, TenantApiKey
+from app.models import Tenant, TenantApiKey, TenantMember, User
+from app.security.passwords import hash_password
 
 
 @pytest.fixture
@@ -19,6 +20,26 @@ def client(tmp_path, monkeypatch):
     )
     TestingSession = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
     Base.metadata.create_all(bind=test_engine)
+    seed_db = TestingSession()
+    seed_db.add(Tenant(id="tenant-test", name="Test Tenant"))
+    seed_db.add(
+        User(
+            id="user-test",
+            email="tester@example.test",
+            password_hash=hash_password("LocalTestPassword123!"),
+            status="active",
+        )
+    )
+    seed_db.add(
+        TenantMember(
+            tenant_id="tenant-test",
+            user_id="user-test",
+            role="owner",
+            status="active",
+        )
+    )
+    seed_db.commit()
+    seed_db.close()
 
     def override_db():
         db = TestingSession()
@@ -30,14 +51,29 @@ def client(tmp_path, monkeypatch):
     app.state.engine = test_engine
     app.state.test_session_factory = TestingSession
     app.state.prompt_rate_limiter = None
+    app.state.login_rate_limiter = None
+    app.state.ark_provider = None
+    app.state.provider_factory = None
     app.dependency_overrides[get_db] = override_db
     monkeypatch.setenv("ARK_MODE", "mock")
     with TestClient(app) as test_client:
+        login = test_client.post(
+            "/api/v1/auth/session",
+            json={
+                "email": "tester@example.test",
+                "tenant_id": "tenant-test",
+                "password": "LocalTestPassword123!",
+            },
+        )
+        assert login.status_code == 200
+        test_client.headers.update({"X-CSRF-Token": login.json()["csrf_token"]})
         yield test_client
     app.dependency_overrides.clear()
     app.state.engine = None
     app.state.test_session_factory = None
     app.state.prompt_rate_limiter = None
+    app.state.login_rate_limiter = None
+    app.state.ark_provider = None
     test_engine.dispose()
 
 

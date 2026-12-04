@@ -48,6 +48,10 @@ class Settings:
     prompt_requests_per_minute: int
     prompt_max_video_bytes: int
     prompt_max_video_seconds: int
+    app_env: str
+    session_ttl_seconds: int
+    session_cookie_secure: bool
+    publisher_mode: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -76,6 +80,22 @@ class Settings:
         text_mode = os.getenv("PROMPT_TEXT_MODE", "mock").strip().lower()
         if visual_mode not in {"mock", "ark"} or text_mode not in {"mock", "ark"}:
             raise ValueError("Prompt modes must be 'mock' or 'ark'")
+        app_env = os.getenv("APP_ENV", "development").strip().lower()
+        if app_env not in {"development", "production"}:
+            raise ValueError("APP_ENV must be 'development' or 'production'")
+        if app_env == "production" and not database_url.startswith("postgresql"):
+            raise ValueError("Production mode requires PostgreSQL")
+        secure_default = "true" if app_env == "production" else "false"
+        cookie_secure_raw = os.getenv("SESSION_COOKIE_SECURE", secure_default).strip().lower()
+        if cookie_secure_raw not in {"true", "false", "1", "0"}:
+            raise ValueError("SESSION_COOKIE_SECURE must be true or false")
+        session_cookie_secure = cookie_secure_raw in {"true", "1"}
+        if app_env == "production" and not session_cookie_secure:
+            raise ValueError("Secure session cookies are mandatory in production")
+
+        publisher_mode = os.getenv("PUBLISHER_MODE", "mock").strip().lower()
+        if publisher_mode not in {"mock", "disabled"}:
+            raise ValueError("PUBLISHER_MODE must be 'mock' or 'disabled'")
 
         return cls(
             database_url=database_url,
@@ -110,6 +130,10 @@ class Settings:
                 "PROMPT_MAX_VIDEO_BYTES", 100 * 1024 * 1024
             ),
             prompt_max_video_seconds=_int_env("PROMPT_MAX_VIDEO_SECONDS", 60),
+            app_env=app_env,
+            session_ttl_seconds=_int_env("SESSION_TTL_SECONDS", 43200),
+            session_cookie_secure=session_cookie_secure,
+            publisher_mode=publisher_mode,
         )
 
 
