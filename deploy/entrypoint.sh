@@ -26,8 +26,30 @@ tenant_id = validate_identifier(os.environ["PROVISION_TENANT_ID"])
 email = os.environ["PROVISION_EMAIL"].strip().lower()
 db = SessionLocal()
 try:
-    if db.query(User).filter_by(email=email).first():
-        print("[provision] account already exists; skipping")
+    existing = db.query(User).filter_by(email=email).first()
+    if existing:
+        # Keep the invited owner usable across redeploys: refresh password hash
+        # and tenant membership from the injected secret environment.
+        existing.password_hash = hash_password(os.environ["PROVISION_PASSWORD"])
+        existing.status = "active"
+        member = db.get(TenantMember, (tenant_id, existing.id))
+        if not member:
+            if not db.get(Tenant, tenant_id):
+                db.add(Tenant(id=tenant_id, name=os.environ.get("PROVISION_TENANT_NAME", tenant_id)))
+                db.flush()
+            db.add(
+                TenantMember(
+                    tenant_id=tenant_id,
+                    user_id=existing.id,
+                    role="owner",
+                    status="active",
+                )
+            )
+        else:
+            member.status = "active"
+            member.role = "owner"
+        db.commit()
+        print("[provision] owner credentials refreshed")
     else:
         if not db.get(Tenant, tenant_id):
             db.add(Tenant(id=tenant_id, name=os.environ.get("PROVISION_TENANT_NAME", tenant_id)))
